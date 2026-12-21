@@ -1,0 +1,34 @@
+/**
+ * Provider types and enums for AI service providers
+ */
+
+/**
+ * Supported AI service providers
+ */
+export enum Provider {
+  BAILIAN = 'bailian',
+  OPENAI = 'openai',
+  GEMINI = 'gemini',
+  PALABRA_AI = 'palabraai',
+  KIZUNA_AI_SONIOX = 'kizunaai_soniox',
+  OPENAI_TRANSLATE = 'openai_translate',
+  OPENAI_LIVE = 'openai_live',
+  VOLCENGINE_AST2 = 'volcengine_ast2',
+  LOCAL_INFERENCE = 'local_inference',
+  LOCAL_NATIVE = 'local_native',
+  SONIOX = 'soniox'
+}
+
+/**
+ * Provider type definition
+ */
+export type ProviderType = Provider;
+
+/** The backend-managed provider: Kizuna AI's own service running on a
+ *  third-party engine. Keep in lockstep with isKizunaManagedProvider below. */
+export type KizunaManagedProvider = Provider.KIZUNA_AI_SONIOX;
+
+export function isKizunaManagedProvider(p: Provider): p is KizunaManagedProvider {
+  return p === Provider.KIZUNA_AI_SONIOX;
+}
+

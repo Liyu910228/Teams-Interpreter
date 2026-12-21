@@ -1,0 +1,314 @@
+@use '../../styles/tokens' as tk;
+@use '../Settings/shared/variables' as vars;
+
+// src/components/Subtitle/SubtitleBar.scss
+.subtitle-bar {
+  // Float above the subtitle area instead of pinning to the top of the
+  // flex column. This frees up the 36 px the bar used to reserve so the
+  // subtitle text fills the whole window when the bar is auto-hidden.
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 10;
+
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  // Only felt when the window is narrower than the controls: the tools' cut
+  // edge then stays clear of the centre text.
+  column-gap: 12px;
+  height: 36px;
+  padding: 0 12px;
+  background: color-mix(in srgb, vars.$bg-base 95%, transparent);
+  color: vars.$text-primary;
+  font-size: 12px;
+  flex-shrink: 0;
+  opacity: var(--bar-opacity, 1);
+  transition: opacity 200ms ease-in-out;
+  // When the bar is fading out / hidden, let clicks pass through to the
+  // subtitle area underneath. useSubtitleChrome's rootStyle toggles
+  // --bar-pointer-events alongside --bar-opacity.
+  pointer-events: var(--bar-pointer-events, auto);
+
+  // -webkit-app-region only applies inside Electron's BrowserWindow chrome.
+  // In the extension overlay we mount inside a content-script iframe, where
+  // the property is a no-op at best and a footgun for future moves of the
+  // class onto a real Chromium-only surface. Scope it to the Electron flavour
+  // so the overlay tree never carries any drag-region styling.
+  &.surface-electron {
+    -webkit-app-region: drag;
+
+    &.locked {
+      -webkit-app-region: no-drag;
+    }
+  }
+
+  .subtitle-bar__left,
+  .subtitle-bar__center,
+  .subtitle-bar__right {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    // Non-interactive areas inside segments (logo, timer, lang label,
+    // dividers) stay in the drag region so the user can grab almost any
+    // visible part of the bar to move the window. Interactive elements
+    // below opt out individually with -webkit-app-region: no-drag.
+  }
+
+  // A window narrower than the bar's controls: the left and centre segments
+  // stay whole and the tools give way, cut from their start edge, so the exit
+  // at the end of the bar is the last control the window can lose. The
+  // padding (offset by the margin) is room for the end button's focus ring,
+  // 2px + 1px offset, on every side but the cut one, which stays clean.
+  .subtitle-bar__left,
+  .subtitle-bar__center {
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+
+  .subtitle-bar__right {
+    min-width: 0;
+    overflow: clip;
+    justify-content: flex-end;
+    padding-block: 3px;
+    padding-inline-end: 3px;
+    margin-block: -3px;
+    margin-inline-end: -3px;
+
+    > * {
+      flex-shrink: 0;
+    }
+  }
+
+  .subtitle-bar__logo {
+    font-weight: 600;
+    color: tk.$color-primary;
+  }
+
+  .subtitle-bar__quota {
+    color: vars.$text-source;
+    font-size: 11px;
+  }
+
+  .subtitle-bar__timer {
+    font-family: monospace;
+    font-size: 13px;
+  }
+
+  .subtitle-bar__lang {
+    color: vars.$text-tertiary;
+    font-weight: 500;
+  }
+
+  .subtitle-bar__btn {
+    background: transparent;
+    border: none;
+    color: vars.$text-tertiary;
+    cursor: pointer;
+    padding: 4px;
+    border-radius: 4px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    -webkit-app-region: no-drag;
+
+    &:hover {
+      background: color-mix(in srgb, vars.$overlay-fg 8%, transparent);
+    }
+
+    &.active {
+      color: tk.$color-primary;
+      background: color-mix(in srgb, tk.$color-primary 15%, transparent);
+    }
+
+    &:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+  }
+
+  // Unify reused MainPanel buttons (DisplayModeButton, ExportButton) with
+  // our own .subtitle-bar__btn. Their own SCSS (tk.$color-toolbar-icon) is
+  // tuned for MainPanel's lighter toolbar; on the subtitle bar's near-black bg
+  // it's too dim. Scoping the override here keeps MainPanel untouched.
+  // Both classes also opt out of the bar's drag region so clicks land
+  // on the button rather than starting a window-drag.
+  .display-mode-btn,
+  .export-btn {
+    color: vars.$text-tertiary;
+    -webkit-app-region: no-drag;
+
+    &:hover:not(:disabled) {
+      background: color-mix(in srgb, vars.$overlay-fg 8%, transparent);
+      color: vars.$text-tertiary;
+    }
+
+    &:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+  }
+
+  // The Electron bar's exit, "Return to main window" (the overlay keeps a
+  // plain ✕): the bar's icon-and-label box (.subtitle-bar__hold) in the
+  // bordered fill of the idle view's own return button
+  // (.subtitle-idle__return, SubtitleApp.scss). 3px vertical padding plus
+  // the 1px border gives the 22px height of the bar's icon buttons.
+  .subtitle-bar__exit {
+    appearance: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 8px;
+    background: color-mix(in srgb, vars.$overlay-fg 8%, transparent);
+    color: color-mix(in srgb, vars.$overlay-fg 92%, transparent);
+    border: 1px solid color-mix(in srgb, vars.$overlay-fg 18%, transparent);
+    border-radius: 4px;
+    font: inherit;
+    font-size: 12px;
+    line-height: 14px;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background 120ms ease, border-color 120ms ease;
+    -webkit-app-region: no-drag;
+
+    &:hover {
+      background: color-mix(in srgb, vars.$overlay-fg 14%, transparent);
+      border-color: color-mix(in srgb, vars.$overlay-fg 28%, transparent);
+    }
+
+    &:active {
+      background: color-mix(in srgb, vars.$overlay-fg 20%, transparent);
+    }
+
+    &:focus-visible {
+      outline: 2px solid color-mix(in srgb, tk.$color-info 60%, transparent);
+      outline-offset: 1px;
+    }
+  }
+
+  // Wider than the bar needs with the label shown in every locale (713px for
+  // zh up to 898px for ta, measured 2026-10-08), so below it the label goes
+  // before anything else has to squeeze; the icon stays.
+  @media (max-width: 900px) {
+    .subtitle-bar__exit {
+      padding: 3px 4px;
+    }
+
+    .subtitle-bar__exit-label {
+      display: none;
+    }
+  }
+
+  .subtitle-bar__divider {
+    width: 1px;
+    height: 18px;
+    background: vars.$border-default;
+    margin: 0 4px;
+  }
+
+  // Shares .subtitle-bar__btn's box — same padding, same radius, same icon
+  // size — so it reads as one of the bar's controls rather than something
+  // pasted on. Its fill is what marks it as the primary one; the shape does
+  // not need to say it a second time.
+  .subtitle-bar__session {
+    appearance: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: none;
+    border-radius: 4px;
+    color: tk.$color-on-primary;
+    cursor: pointer;
+    padding: 4px;
+    -webkit-app-region: no-drag;
+    transition: background 120ms ease, opacity 120ms ease;
+
+    &.is-start { background: tk.$color-primary; }
+    &.is-stop  { background: tk.$color-error; }
+
+    &:disabled {
+      background: color-mix(in srgb, vars.$overlay-fg 12%, transparent);
+      color: color-mix(in srgb, vars.$overlay-fg 40%, transparent);
+      cursor: default;
+    }
+
+    // The initializing-state Loader icon. Self-contained rather than relying
+    // on MainPanel.scss's global .spinning/@keyframes spin — this bar's CSS
+    // also ships in the extension-overlay iframe bundle, which never loads
+    // MainPanel.scss.
+    .spinning {
+      animation: subtitle-bar-spin 1s linear infinite;
+    }
+  }
+
+  // The overlay's hold-to-talk control (plan follow-up D — it used to sit
+  // under the bands, in its own row: `.subtitle-hold`). Icon + label like
+  // DisplayModeButton's bar buttons, not the icon-only `.subtitle-bar__btn`
+  // family, since it needs room for "Hold"/"Release" beside the mic.
+  .subtitle-bar__hold {
+    appearance: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: transparent;
+    border: none;
+    color: vars.$text-tertiary;
+    cursor: pointer;
+    padding: 4px 8px;
+    border-radius: 4px;
+    font: inherit;
+    font-size: 12px;
+    flex-shrink: 0;
+    -webkit-app-region: no-drag;
+    transition: background 120ms ease, color 120ms ease;
+
+    &:hover { background: color-mix(in srgb, vars.$overlay-fg 8%, transparent); }
+
+    // A clearly visible held state — the app's accent for "active/on"
+    // (ExportButton.scss's checked scope boxes use the same hex), a solid
+    // fill rather than the bar's usual subtle `.active` tint, since a held
+    // turn is the one state on this bar the user must never lose track of.
+    &.is-held {
+      background: tk.$color-success;
+      color: tk.$color-on-primary;
+
+      &:hover { background: tk.$color-primary-hover; }
+    }
+  }
+
+  .subtitle-bar__hold-label {
+    white-space: nowrap;
+  }
+
+  // The overlay can be resized down to 320px (MIN_W in
+  // subtitle-overlay-content.js); at the default width (min(70vw, 1200px))
+  // there is no risk of overflow, but drop the text label before the icon
+  // once the bar itself gets narrow.
+  @media (max-width: 480px) {
+    .subtitle-bar__hold-label {
+      display: none;
+    }
+  }
+}
+
+@keyframes subtitle-bar-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+// Floating wrapper for the settings popover on the EXTENSION OVERLAY surface
+// (Electron hosts it in a child window instead — see ChildWindowPopover).
+// floating-ui's size() middleware writes max-height inline; the popover
+// inside has to scroll rather than overflow it, or the clamp would just cut
+// the content off.
+.subtitle-bar__settings-popover {
+  display: flex;
+  min-height: 0;
+
+  .display-settings-popover {
+    overflow-y: auto;
+    min-height: 0;
+  }
+}

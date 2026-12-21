@@ -1,0 +1,154 @@
+@use '../../styles/tokens' as tk;
+@use '../Settings/shared/variables' as vars;
+
+// src/components/TitleBar/TitleBar.scss
+.title-bar {
+  height: 36px;
+  display: flex;
+  align-items: center;
+  background: vars.$bg-base;
+  color: vars.$text-primary;
+  -webkit-app-region: drag;
+  user-select: none;
+  flex-shrink: 0;
+  gap: 12px;
+
+  &.platform-darwin {
+    // On macOS we use titleBarStyle: 'hiddenInset' so the OS draws traffic-
+    // light buttons on the left. We just need padding to keep our content
+    // clear of them.
+    padding-left: 78px;
+    padding-right: 8px;
+  }
+
+  &.platform-other {
+    padding-left: 12px;
+    // Default right padding inset for environments without native window
+    // controls (e.g. the Chrome extension's side panel, whose rounded
+    // top-right corner would otherwise clip the rightmost action button).
+    padding-right: 12px;
+
+    // When Electron Win/Linux mounts its in-app min/max/close buttons at
+    // the very right edge, revert to flush — those buttons want to hug
+    // the corner the same way the system window controls would.
+    &.has-window-controls {
+      padding-right: 0;
+    }
+  }
+}
+
+.title-bar__title {
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.3px;
+  flex-shrink: 0;
+}
+
+.title-bar__actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  -webkit-app-region: no-drag;
+}
+
+.title-bar__action {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 10px;
+  background: transparent;
+  color: vars.$text-tertiary;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 12px;
+  line-height: 1;
+
+  &:hover:not(:disabled) {
+    background: color-mix(in srgb, vars.$overlay-fg 8%, transparent);
+  }
+
+  &.is-active {
+    background: color-mix(in srgb, vars.$overlay-fg 16%, transparent);
+    color: vars.$text-primary;
+  }
+
+  &:focus-visible {
+    outline: 2px solid tk.$color-primary;
+    outline-offset: -1px;
+  }
+
+  &:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+}
+
+// The History button's dot until History is first opened (spec 2026-12-01 ④): drawn like the account button's
+// (AccountButton.scss), in the accent: something new to see, not a warning.
+.title-bar__history {
+  position: relative;
+}
+
+.history-button__dot {
+  position: absolute;
+  right: 6px;
+  top: 3px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: tk.$color-primary;
+  // The ring is the bar's own background, so the dot reads as a badge.
+  box-shadow: 0 0 0 1.5px vars.$bg-base;
+}
+
+.title-bar__action-label {
+  font-size: 12px;
+
+  // Hide labels on narrow windows; icon + tooltip remain.
+  //
+  // 600, not 576: measured across all 30 locales, Tamil — whose three labels
+  // are the longest in the set — overflows an Electron window between 580 and
+  // 585px, where the labels have just reappeared but the three window buttons
+  // still take 138px. Raising the breakpoint 24px closes that window entirely
+  // and costs nothing a user can perceive.
+  @media (max-width: 600px) {
+    display: none;
+  }
+
+  // The bar's last step, wherever the labels do not fit (owner, 2026-11-17; titleBarFit.ts): icons alone, each still
+  // named by its tooltip.
+  .title-bar[data-fit='2'] & {
+    display: none;
+  }
+}
+
+.title-bar__buttons {
+  display: flex;
+  -webkit-app-region: no-drag;
+  margin-left: 4px;
+}
+
+.title-bar__btn {
+  width: 46px;
+  height: 36px;
+  border: none;
+  background: transparent;
+  color: vars.$text-tertiary;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+
+  &:hover {
+    background: color-mix(in srgb, vars.$overlay-fg 8%, transparent);
+  }
+
+  &.title-bar__close:hover {
+    background: tk.$color-error-deep;
+    color: tk.$color-on-primary;
+  }
+}

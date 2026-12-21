@@ -1,0 +1,249 @@
+@use '../../styles/tokens' as tk;
+@use '../Settings/shared/variables' as vars;
+
+.subtitle-stream {
+  flex: 1;
+  min-height: 0;
+
+  // 12px horizontal matches `.conversation-display` in MainPanel.scss. The
+  // subtitle surface used to carry 24px — double the side panel's rail on a
+  // surface that is narrower (the extension overlay floors at MIN_W = 320px)
+  // and shorter, so the gutter cost far more of the line here than it does
+  // in the panel.
+  padding: 8px 12px 10px;
+  display: flex;
+  flex-direction: column;
+  scroll-behavior: smooth;
+
+  &::-webkit-scrollbar {
+    width: 0;
+    background: transparent;
+  }
+
+  // Compact mode: up to four equal-height bands (speaker source,
+  // speaker translation, participant source, participant translation).
+  // Each visible band gets flex:1 so they share the height evenly. Long
+  // content inside a band clips to the bottom — the newest text stays
+  // pinned to the band's bottom edge and the top is hidden by overflow.
+  &.compact {
+    overflow: hidden;
+    gap: 8px;
+
+    .subtitle-stream__line {
+      flex: 1 1 0;
+      min-height: 0;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+
+      // Fade the top of the band so any partially-clipped character row
+      // melts into the background instead of getting cut in half. The
+      // fade height matches one line of text (line-height: 1.4em).
+      mask-image: linear-gradient(to bottom, transparent 0, vars.$bg-base 1.4em, vars.$bg-base 100%);
+      -webkit-mask-image: linear-gradient(to bottom, transparent 0, vars.$bg-base 1.4em, vars.$bg-base 100%);
+
+      p {
+        margin: 0;
+        line-height: 1.4;
+        overflow-wrap: anywhere;
+        // The band takes its direction from its own text (dir="auto" in SubtitleBands).
+        text-align: start;
+      }
+    }
+
+    .subtitle-stream__line--source p {
+      color: var(--subtitle-source-color, #9aa0a6);
+      font-style: italic;
+    }
+
+    .subtitle-stream__line--translation p {
+      color: var(--subtitle-translation-color, #e8e8e8);
+    }
+
+    // Subtle visual marker so users can tell speaker vs participant
+    // apart when both are on screen.
+    .subtitle-stream__line--participant {
+      padding-left: 6px;
+      border-left: 2px solid color-mix(in srgb, tk.$color-participant 60%, transparent);
+    }
+    .subtitle-stream__line--speaker {
+      padding-left: 6px;
+      border-left: 2px solid color-mix(in srgb, tk.$color-speaker 60%, transparent);
+    }
+
+    // A labelled leg's person changes here: a numbered dot in the leg's shade
+    // for that person, scaled with the text. Digit colours match the list's avatars.
+    .subtitle-stream__person {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 1.05em;
+      height: 1.05em;
+      margin-right: 0.25em;
+      border-radius: 50%;
+      font-size: 0.62em;
+      font-style: normal;
+      font-weight: 700;
+      vertical-align: 0.15em;
+      color: tk.$color-on-primary;
+    }
+    .subtitle-stream__line--speaker .subtitle-stream__person {
+      &.person-shade-0 { background: tk.$color-speaker-person-1; }
+      &.person-shade-1 { background: tk.$color-speaker-person-2; color: vars.$bg-base; }
+      &.person-shade-2 { background: tk.$color-speaker-person-3; }
+    }
+    .subtitle-stream__line--participant .subtitle-stream__person {
+      color: vars.$bg-base;
+      &.person-shade-0 { background: tk.$color-participant-person-1; }
+      &.person-shade-1 { background: tk.$color-participant-person-2; color: vars.$overlay-bg; }
+      &.person-shade-2 { background: tk.$color-participant-person-3; }
+    }
+  }
+
+  // ------------------------------------------------------------------
+  // Per-item highlight in compact mode.
+  // The item-aware spans created by SubtitleBands are styled here.
+  // The `--new` modifier triggers a one-shot fade-in + decaying overlay
+  // animation; the class persists on the span afterwards (harmless —
+  // CSS animations only fire once per class application).
+  // ------------------------------------------------------------------
+  // padding + border-radius live on every item (not just `--new`) so the
+  // post-animation layout matches items that were present at first mount.
+  // If they sat only on `--new`, items rendered after mount would keep a
+  // few extra px of padding forever and drift visually away from their
+  // pre-mount siblings.
+  .subtitle-stream__item {
+    border-radius: 2px;
+    padding: 1px 3px;
+  }
+
+  .subtitle-stream__item--new {
+    animation: subtitle-item-highlight 2s ease-out both;
+  }
+
+  // Expanded mode: ConversationList's RowBubble drives its own layout; we
+  // just provide the scroll container.
+  &.expanded {
+    overflow-y: auto;
+    justify-content: flex-end;
+
+    // Drop RowBubble's 30px hanging indent (the avatar column, see
+    // ConversationRow.scss > .row-body). It buys alignment under the header's
+    // name, but on this surface a header only appears when the speaker
+    // switches, and the stream is pinned to its bottom edge in a 140-200px
+    // window — so the header is usually scrolled out of view and the indent
+    // aligns to nothing while costing 30px of every line. The lang badge
+    // still forms the left rail, so the rows stay in a column.
+    // Four classes deep on purpose: `.conversation-row.grouped .row-body`
+    // in ConversationRow.scss ties on specificity at three.
+    .conversation-row .row-body {
+      padding-inline-start: 0;
+    }
+
+    // ConversationList wraps its rows in `.conversation-display`, whose own
+    // rule (MainPanel.scss) paints an opaque `--conversation-bg-color`
+    // fallback and a second 12px gutter. `.subtitle-stream` already supplies
+    // both (its own background and its 8px/12px/10px padding), so here the
+    // list's container must stay see-through and unpadded or the subtitle's
+    // background/opacity settings stop applying and the text column shrinks.
+    .conversation-display {
+      background: transparent;
+      padding: 0;
+      // The rows' cap below is a share of this scroller's height (#652).
+      container-type: size;
+    }
+
+    // A long turn is one row (segmentation is held at Off, #580), and the list
+    // follows its newest text: an uncapped translation row grows past the
+    // window and pushes its own source row out of view (#652). Each row is
+    // capped at a share of the list's height, never under two lines (the
+    // overlay opens 140 px high at 24 px text), and shows its tail, as a compact
+    // band does, so a source row and its translation both stay on screen.
+    .row-text {
+      // column-reverse pins the flow to the bottom and makes what overflows
+      // above it the row's scroll range (flex-end would leave it unreachable);
+      // the row never scrolls (overflow: hidden), a wheel over it still
+      // scrolls the list.
+      display: flex;
+      flex-direction: column-reverse;
+      min-width: 0;
+      max-height: max(40cqh, 2.8em);
+      overflow: hidden;
+    }
+
+    // Whether a row is clipped is its text's scroll range, named so the row
+    // can read it too. A row with no scroll range has an inactive timeline, so
+    // the animations below do not apply to it: an unclipped row draws as it
+    // always has. Behind @supports: where the timeline properties are ignored,
+    // each animation would run with no timeline, zero seconds long, and fill
+    // forwards onto every row; there a capped row clips with no fade and its
+    // badge stays on the first line.
+    @supports (animation-timeline: scroll()) and (timeline-scope: none) {
+      .row-body {
+        timeline-scope: --subtitle-row;
+        // Beside a clipped row the badge goes with the newest line, not the
+        // first one hidden above it.
+        animation: subtitle-row-clipped-badge linear both;
+        animation-timeline: --subtitle-row;
+      }
+
+      .row-text {
+        scroll-timeline: --subtitle-row block;
+        // A clipped row's top line fades, as a compact band's does.
+        animation: subtitle-row-clipped linear both;
+        animation-timeline: --subtitle-row;
+      }
+    }
+
+    // The list's Back to live row spans the window: out through this stream's
+    // 8px/12px/10px padding to its edges and bottom. The window's background is
+    // the user's colour and opacity and its controls are translucent white over
+    // it (the bar's buttons), so the row is see-through with a hairline, not the
+    // panel's solid #252525.
+    .follow-dock {
+      width: auto;
+      align-self: stretch;
+      margin: 8px -12px -10px;
+      font-size: 13px;
+      background: transparent;
+      border-top: 1px solid color-mix(in srgb, vars.$overlay-fg 14%, transparent);
+      color: color-mix(in srgb, vars.$overlay-fg 62%, transparent);
+
+      &:hover {
+        background: color-mix(in srgb, vars.$overlay-fg 8%, transparent);
+        color: color-mix(in srgb, vars.$overlay-fg 90%, transparent);
+      }
+    }
+  }
+}
+
+// A clipped subtitle row's top line (#652): the same fade as a compact band's,
+// held for the whole of the row's scroll range.
+@keyframes subtitle-row-clipped {
+  from, to {
+    mask-image: linear-gradient(to bottom, transparent 0, vars.$bg-base 1.4em, vars.$bg-base 100%);
+    -webkit-mask-image: linear-gradient(to bottom, transparent 0, vars.$bg-base 1.4em, vars.$bg-base 100%);
+  }
+}
+
+@keyframes subtitle-row-clipped-badge {
+  from, to {
+    align-items: last baseline;
+  }
+}
+
+@keyframes subtitle-item-highlight {
+  0% {
+    opacity: 0;
+    background-color: var(--subtitle-highlight-overlay, rgba(255,255,255,0.3));
+  }
+  20% {
+    opacity: 1;
+    background-color: var(--subtitle-highlight-overlay, rgba(255,255,255,0.3));
+  }
+  100% {
+    opacity: 1;
+    background-color: transparent;
+  }
+}

@@ -1,0 +1,263 @@
+@use '../shared/variables' as vars;
+
+// EngineSurface's own outer shell reuses `.config-section` (Settings.scss)
+// for the section chrome (border, spacing, the `.highlight` hook, and —
+// critically — the `h3, h2` header rule that styles EngineSurface's own
+// title AND the pushed-page back row, since the back row occupies the h3
+// slot when a Library/Storage page is pushed — see EngineSurface.tsx).
+// `.engine-surface` itself needs no extra rules beyond that shared frame.
+
+.engine-page {
+  padding-top: 2px;
+}
+
+.engine-direction {
+  // A proper sub-header: semibold + brighter than the slot labels below it
+  // ($text-secondary vs their regular weight), so the direction level reads
+  // as the group and the slots as its rows.
+  &__title {
+    font-size: vars.$font-body;
+    font-weight: vars.$weight-semibold;
+    color: vars.$text-secondary;
+    // No uppercase: the heading interpolates real language NAMES
+    // (English, Français) and all-caps distorts them; CJK is unaffected
+    // either way, so the transform only ever hurt.
+    letter-spacing: 0.5px;
+    margin: 14px 0 6px;
+
+    &:first-child {
+      margin-top: 0;
+    }
+  }
+}
+
+.engine-slot {
+  // Dropdown form (2026-08-23 A decision): one row per slot — label +
+  // select-dropdown control, the same family as the Provider selector. No
+  // frame of its own (the app separates regions with dividers and reserves
+  // boxes for content cards and controls) and no expand/collapse anymore.
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+
+  // A chip click deep-links here and marks THIS row: the settings' jump locator (vars.jump-hint), as on the sections.
+  &.highlight { @include vars.jump-hint; }
+
+  // Full stage names ("Speech Recognition (ASR)"), matching the standalone
+  // sections' group titles. A fixed basis keeps the select column aligned
+  // across rows; long locale labels wrap to a second line instead of
+  // truncating.
+  &__label {
+    flex: 0 0 128px;
+    font-size: vars.$font-body;
+    color: vars.$text-secondary;
+  }
+
+  // The full label ("Speech Recognition (ASR)") needs the wide column; the
+  // abbreviation takes over below the container width where even the wide
+  // column would wrap it - see the @container block at the end of this file.
+  &__label-short { display: none; }
+
+  // Holds the select and (native only) the read-only device badge, which
+  // sits INSIDE the select's box: absolutely placed over its right end,
+  // left of the caret, clicks falling through to the select.
+  &__control {
+    flex: 1;
+    min-width: 0;
+    position: relative;
+  }
+
+  // The base .select-dropdown is 13px/6px app-wide since 2026-10-10, so no
+  // size is set here. The doubled class stays for `min-width: 0` and the
+  // `--missing` / `--badged` modifiers, which must win over the base rule
+  // whichever stylesheet lands later in the bundle.
+  &__select.engine-slot__select {
+    min-width: 0;
+    &.engine-slot__select--missing {
+      color: vars.$color-error;
+      border-color: color-mix(in srgb, vars.$color-error 45%, transparent);
+    }
+
+    // Room for the badge SlotDeviceBadge draws over the right end: its own
+    // measured width (the custom property it publishes on &__control) plus
+    // the caret's 32px (10px inset + 12px glyph + 10px breathing room).
+    &.engine-slot__select--badged {
+      padding-right: calc(var(--slot-badge-w, 0px) + 32px + 8px);
+      text-overflow: ellipsis;
+    }
+  }
+}
+
+// Rich base-select styling for the slot dropdowns (Chromium 135+; classic
+// popups get plain-text options via the richSelect gate in EnginePage). The
+// shared @supports block in Settings.scss already themes .select-dropdown's
+// picker chrome; this adds the engine-specific option anatomy:
+//   #1 sizes right-aligned in the open list, hidden in the closed control
+//   #2 Browse library… reads as an ACTION row (divider + muted)
+//   #3 the current pick is green in the list (beside the built-in check)
+//   #4 the closed control's 'auto ·' prefix stays muted, name stays bright
+@supports (appearance: base-select) {
+  // base-select draws its chevron as ::picker-icon, a flex item the UA
+  // pushes to the end with an auto start margin — not a background pinned
+  // to the right edge — so the classic padding-right would park the chevron
+  // LEFT of the badge. Give the text its normal padding back, keep the auto
+  // margin, and widen the chevron's own box by the badge's width so the
+  // text stops short of it; the badge (absolutely placed, right: 32px)
+  // lands in that reserved strip, between the text and the glyph. Tripled
+  // class: same (0,3,0) specificity as the doubled rule's `--badged`
+  // compound above — this one wins on source order alone, so it must stay
+  // below that rule in this file.
+  .engine-slot__select.engine-slot__select.engine-slot__select--badged {
+    padding-right: 10px;
+
+    &::picker-icon {
+      margin-inline-start: auto;
+      padding-inline-start: calc(var(--slot-badge-w, 0px) + 8px);
+    }
+  }
+
+  .engine-slot__select.engine-slot__select {
+    // The picker flips above the control only when its FULL preferred height
+    // does not fit below (UA anchor rule: block-end + flip-block) — and the
+    // shared 320px cap made that trigger early in a short side-panel
+    // viewport. Slot pickers hold a handful of candidates, so a tighter cap
+    // keeps them opening downward in most positions; a genuine
+    // does-not-fit still flips, which beats a three-line scroll box.
+    &::picker(select) {
+      max-height: 240px;
+    }
+
+    option {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      // Same type size and vertical rhythm as the closed control: 13px on
+      // the browser's normal line-height, min-height freed from the UA
+      // base-select stylesheet's 24px pin, and 1px more vertical padding
+      // than the control to stand in for its border — both land at the same
+      // measured height.
+      font-size: vars.$font-body;
+      padding: 7px 10px;
+      min-height: 0;
+    }
+
+    option:checked {
+      color: vars.$color-primary;
+    }
+
+    option.engine-opt--browse {
+      color: vars.$text-muted;
+      border-top: 1px solid vars.$border-subtle;
+      border-radius: 0;
+      margin-top: 4px;
+    }
+
+    .engine-opt__name {
+      flex: 1;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .engine-opt__auto {
+      color: vars.$text-muted;
+    }
+
+    .engine-opt__meta {
+      flex: none;
+      font-size: vars.$font-caption;
+      color: vars.$text-muted;
+    }
+
+    // The closed control is <selectedcontent> — a clone of the chosen
+    // option's markup. Trim it: no size (that detail belongs to the open
+    // list), and the muted auto prefix reads as provenance, not value.
+    selectedcontent {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+
+      .engine-opt__meta { display: none; }
+    }
+  }
+}
+
+// The per-slot compute-device badge (SlotDeviceBadge), drawn inside the
+// slot's select box: absolutely placed over the select's right end, left of
+// the caret. Not interactive — pointer events fall through to the select.
+// Quiet caption text like the select's other notes (owner, 2026-11-27: the
+// outlined pill, amber when pinned, stood out from the page).
+.slot-device-badge {
+  position: absolute;
+  top: 50%;
+  right: 32px;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: vars.$font-caption;
+  line-height: 1.2;
+  white-space: nowrap;
+  color: vars.$text-muted;
+  padding: 1px 4px;
+  pointer-events: none;
+
+  b {
+    color: vars.$text-muted;
+    font-weight: vars.$weight-medium;
+  }
+
+  // "Compute device:" for assistive tech only — the select points its
+  // aria-describedby at this badge, and sighted users already read the
+  // badge as part of the control.
+  &__sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+}
+
+// A disabled select (session running) dims its badge with it.
+.engine-slot__select:disabled + .slot-device-badge {
+  opacity: 0.5;
+}
+
+
+// Back row: SimpleSettings' engine-host exit (its own surface, not the push
+// stack), reading as a clickable "header-weight" row matching an h3.
+.engine-back-row {
+  display: flex; align-items: center; gap: 10px; width: 100%;
+  background: none; border: none; padding: 0; cursor: pointer;
+  color: inherit; text-align: left;
+  font-size: vars.$font-title;
+  font-weight: vars.$weight-semibold;
+  // Breathing room before the Models surface's own heading below it.
+  margin-bottom: vars.$space-3;
+
+  &:hover {
+    color: vars.$color-primary;
+  }
+}
+
+// Narrow settings panel: abbreviations (ASR / MT / TTS) in a short label
+// column, and the per-slot extras indent to match. The engine surface is
+// the query container so the threshold follows the panel, not the window.
+.engine-surface { container-type: inline-size; }
+
+@container (max-width: 440px) {
+  .engine-slot__label { flex-basis: 40px; }
+  .engine-slot__label-long { display: none; }
+  .engine-slot__label-short { display: inline; }
+}
+
+// The jump locator's run (vars.jump-hint), for this stylesheet's targets.
+@include vars.jump-hint-keyframes;

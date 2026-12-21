@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>声译 · 自定义模型</title>
+<style>
+*{box-sizing:border-box}body{margin:36px auto;max-width:900px;padding:0 20px;font:15px/1.6 system-ui;color:#153633;background:#f3f7f6}
+section,fieldset{background:white;border:1px solid #cddfdc;border-radius:14px;margin:16px 0;padding:18px}
+legend{font-weight:bold;color:#006758}small,p{color:#496864}input,select,button{width:100%;padding:10px;border:1px solid #bfd0cb;border-radius:7px;font:inherit;background:white}
+.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:10px 0}
+button{cursor:pointer;width:auto;color:#06483f}button.primary{background:#006d5c;color:white}#msg{color:#8f3700;font-weight:bold}footer{position:sticky;bottom:0;background:#f3f7f6;padding:12px 0}
+</style></head><body>
+<h1>声译 · 自定义模型</h1>
+<p>可分别接入 OpenAI 兼容服务。留空的环节使用百炼。识别会发送双方分段录音，翻译和配音会发送文字。请只使用可信服务并征得参会人同意。</p>
+<section><div class="row"><label>已保存方案<select id="list"></select></label><label>方案名称<input id="name" maxlength="48" placeholder="例如  本地识别 + 云端翻译"></label></div>
+<div id="active"></div>
+<small>地址填写包含 /v1 的基础地址或下方完整接口。远程用 HTTPS，本机支持 http://localhost 或 http://127.0.0.1。Key 保存在 Chrome 本地存储中，未单独加密。改地址会清空对应 Key。</small></section>
+<div id="routes"></div>
+<footer><button class="primary" id="save">保存并启用</button> <button id="off">停用自定义</button> <button id="delete">删除选中方案</button>
+<div id="msg" role="status"></div></footer>
+<script type="module" src="./models.ts"></script></body></html>

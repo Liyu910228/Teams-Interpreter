@@ -1,0 +1,2573 @@
+@use 'shared/variables' as vars;
+@use '../../styles/tokens' as tk;
+
+.settings-container {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  width: 100%;
+  box-sizing: border-box;
+  overflow: hidden;
+  color: vars.$text-primary;
+
+  .settings-body {
+    flex: 1;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+}
+
+// Shared section styles that apply to both modes
+.config-section,
+.settings-section {
+  margin-bottom: vars.$space-5;
+  padding-bottom: vars.$space-5;
+  border-bottom: 1px solid vars.$border-subtle;
+  transition: background-color vars.$transition-normal;
+  position: relative;
+
+  &:last-child {
+    border-bottom: none;
+    margin-bottom: 0;
+    padding-bottom: 0;
+  }
+
+  // The Provider tab ends with the provider's speech-detection block
+  // (`.turn-detection-tuning-block`, below). When its Controls render nothing
+  // (LocalInference on a streaming ASR with no worker type) the block is
+  // empty and hidden, and the section before it is the tab's last visible
+  // one without being `:last-child` — it would keep a stray divider at the
+  // bottom of the tab. The same resets.
+  &:has(+ .turn-detection-tuning-block:empty) {
+    border-bottom: none;
+    margin-bottom: 0;
+    padding-bottom: 0;
+  }
+
+  &.translate-info-banner {
+    .info-banner {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      padding: 12px;
+      background: color-mix(in srgb, tk.$color-primary 10%, transparent);
+      border: 1px solid color-mix(in srgb, tk.$color-primary 30%, transparent);
+      border-radius: 6px;
+      font-size: 13px;
+      line-height: 1.4;
+
+      svg {
+        flex-shrink: 0;
+        margin-top: 2px;
+        color: tk.$color-primary;
+      }
+    }
+  }
+
+  &.highlight { @include vars.jump-hint; }
+
+  &.disabled {
+    opacity: 0.5;
+    pointer-events: none;
+
+    .tooltip-trigger {
+      pointer-events: auto;
+    }
+  }
+
+  .setting-description {
+    display: block;
+    font-size: vars.$font-caption;
+    color: vars.$text-secondary;
+    line-height: 1.5;
+    margin-top: 6px;
+
+    // A recovery action offered inside the sentence that explains why it is
+    // needed ("could not load your voice — [Retry]"), so it flows with the
+    // text and inherits its size rather than sitting on its own row.
+    //
+    // Deliberately NOT `.option-button`: those styles exist only under
+    // `.turn-detection-options`, which draws the shared border its members
+    // lack and stretches each one with `flex: 1`. Reused here the class
+    // matched no rule at all and rendered a browser-default button.
+    .inline-action-button {
+      display: inline-flex;
+      align-items: center;
+      font: inherit;
+      color: vars.$text-primary;
+      background-color: vars.$bg-control;
+      border: 1px solid vars.$border-default;
+      border-radius: vars.$radius-sm;
+      padding: 2px 8px;
+      cursor: pointer;
+      transition: background-color vars.$transition-fast;
+
+      &:hover:not(:disabled) {
+        background-color: vars.$bg-elevated;
+      }
+
+      &:disabled {
+        @include vars.disabled-state;
+      }
+
+      &:focus-visible {
+        @include vars.focus-ring;
+      }
+    }
+  }
+
+  // Why a row is greyed (e.g. I hear it too while the translation is not spoken). Sits
+  // between the heading and the control it justifies so the reason is read
+  // before the user tries the control, not after it refuses. Pulled up against
+  // the heading's own margin-bottom to read as part of it.
+  .section-locked-reason {
+    margin-top: -6px;
+    margin-bottom: vars.$space-3;
+    color: vars.$text-muted;
+  }
+
+  // The Speech section's provider tuning row (SpeechSection.tsx). A provider's
+  // Summary renders nothing while there is nothing to tune (LocalInference on
+  // a streaming ASR: endpoint detection replaces VAD), and the row goes with
+  // it — the section cannot see what the provider rendered, and a row left
+  // standing would be an empty link.
+  .turn-detection-tuning:has(.turn-detection-summary:empty) {
+    display: none;
+  }
+
+  // The row's `Help` tooltip trigger is a sibling of the link button (never
+  // nested inside it — see SpeechSection.tsx), so `.setting-label`'s usual
+  // space-between would fling it to the row's far edge. flex-start + a small
+  // gap keeps it right next to the link/summary instead. The row is also the
+  // section's last child, with no control under its label, so neither keeps
+  // a bottom margin: the section's own padding-bottom is the space above the
+  // next divider, as elsewhere. Two classes on the item, so these outrank
+  // `.setting-item` and `.setting-item .setting-label` further down.
+  .setting-item.turn-detection-tuning {
+    margin-bottom: 0;
+
+    .setting-label {
+      justify-content: flex-start;
+      gap: vars.$space-2;
+      margin-bottom: 0;
+    }
+  }
+
+  // The summary, in both layouts a link to the Provider tab's block: the
+  // in-settings deep-link look — `.models-link`'s colour and underline on
+  // `.language-model-warning__link`'s button reset. `font: inherit` keeps the
+  // label's size.
+  .turn-detection-link {
+    background: none;
+    border: none;
+    padding: 0;
+    font: inherit;
+    color: vars.$color-primary;
+    text-decoration: underline;
+    cursor: pointer;
+
+    &:hover {
+      opacity: 0.8;
+    }
+
+    &:focus-visible {
+      @include vars.focus-ring;
+    }
+  }
+
+  h3, h2 {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 0 0 12px 0;
+    font-size: vars.$font-title;
+    font-weight: vars.$weight-semibold;
+    color: vars.$text-primary;
+    position: relative;
+
+    .section-refresh-button {
+      margin-left: auto;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: transparent;
+      border: none;
+      color: vars.$text-disabled;
+      cursor: pointer;
+      padding: 4px;
+      border-radius: vars.$radius-sm;
+      transition: all 0.2s;
+
+      &:hover:not(:disabled) {
+        color: vars.$text-muted;
+        background: color-mix(in srgb, vars.$overlay-fg 5%, transparent);
+      }
+
+      &:disabled {
+        @include vars.disabled-state;
+      }
+
+      &:focus-visible {
+        @include vars.focus-ring;
+      }
+
+      svg {
+        width: 14px;
+        height: 14px;
+
+        &.spinning {
+          animation: spin 1s linear infinite;
+        }
+      }
+    }
+  }
+
+  .sign-in-prompt {
+    padding: 12px;
+    background: vars.$bg-base;
+    border: 1px solid vars.$border-subtle;
+    border-radius: vars.$radius-lg;
+    text-align: center;
+
+    p {
+      color: vars.$text-muted;
+      font-size: vars.$font-body;
+      margin: 0 0 10px 0;
+    }
+
+    .auth-buttons {
+      display: flex;
+      gap: 10px;
+      justify-content: center;
+    }
+
+    .sign-in-button,
+    .sign-up-button {
+      padding: 8px 20px;
+      border: none;
+      border-radius: vars.$radius-sm;
+      font-size: vars.$font-body;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background vars.$transition-fast;
+
+      &:focus-visible {
+        @include vars.focus-ring;
+      }
+    }
+
+    .sign-in-button {
+      background: vars.$color-primary-fill;
+      color: vars.$color-on-primary;
+
+      &:hover {
+        background: vars.$color-primary-fill-hover;
+      }
+    }
+
+    .sign-up-button {
+      background: transparent;
+      color: vars.$color-primary;
+      border: 1px solid vars.$color-primary;
+
+      &:hover {
+        background: vars.$color-success-bg;
+        border-color: vars.$color-primary-hover;
+      }
+    }
+  }
+
+  // System instructions textarea
+  .system-instructions {
+    width: 100%;
+    min-height: 120px;
+    background-color: vars.$bg-control;
+    border: 1px solid vars.$border-default;
+    border-radius: vars.$radius-sm;
+    color: vars.$text-primary;
+    padding: 10px;
+    font-size: vars.$font-caption;
+    line-height: 1.4;
+    resize: vertical;
+    box-sizing: border-box;
+
+    &:focus {
+      outline: none;
+      border-color: vars.$color-primary;
+    }
+
+    &:disabled {
+      background-color: vars.$bg-surface;
+      color: vars.$text-disabled;
+      @include vars.disabled-state;
+    }
+  }
+
+  // System instructions preview
+  .system-instructions-preview {
+    width: 100%;
+    background-color: vars.$bg-control;
+    border: 1px solid vars.$border-default;
+    border-radius: vars.$radius-sm;
+    color: vars.$text-primary;
+    font-size: vars.$font-caption;
+    line-height: 1.4;
+    box-sizing: border-box;
+    padding: 10px;
+    margin-top: 6px;
+
+    .preview-content {
+      white-space: pre-wrap;
+      font-family: monospace;
+      font-size: vars.$font-caption;
+      line-height: 1.5;
+      color: vars.$text-secondary;
+      background-color: color-mix(in srgb, vars.$overlay-bg 20%, transparent);
+      padding: 8px;
+      border-radius: vars.$radius-sm;
+      max-height: 200px;
+      overflow-y: auto;
+    }
+  }
+
+  // Setting item container
+  .setting-item {
+    margin-bottom: 12px;
+
+    .setting-label {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 6px;
+      font-size: vars.$font-body;
+      color: vars.$text-secondary;
+
+      .setting-value {
+        color: vars.$text-muted;
+        font-size: vars.$font-caption;
+      }
+
+      .preview-toggle {
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        color: vars.$text-muted;
+        font-size: vars.$font-caption;
+        // Reset defaults so <button> elements render the same as the legacy <div>
+        background: none;
+        border: none;
+        padding: 0;
+        font-family: inherit;
+
+        &:hover:not(:disabled) {
+          color: vars.$text-primary;
+        }
+
+        &:disabled {
+          cursor: not-allowed;
+        }
+
+        svg {
+          margin-left: 4px;
+          transition: transform vars.$transition-fast;
+        }
+
+        &.expanded svg {
+          transform: rotate(90deg);
+        }
+      }
+
+    }
+
+    // Provider selection wrapper with experimental icon
+    .provider-selection-wrapper {
+      display: flex;
+      align-items: center;
+      position: relative;
+      width: 100%;
+
+      .select-dropdown {
+        flex-grow: 1;
+      }
+
+      .experimental-icon-wrapper {
+        margin-left: 8px;
+        position: relative;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+
+        .experimental-icon {
+          color: vars.$color-warning;
+          transition: color vars.$transition-fast;
+
+          &:hover {
+            color: vars.$color-warning;
+          }
+        }
+
+        .experimental-tooltip {
+          visibility: hidden;
+          width: 200px;
+          background-color: vars.$bg-control;
+          color: vars.$text-primary;
+          text-align: center;
+          border-radius: vars.$radius-md;
+          padding: 8px;
+          position: absolute;
+          z-index: 10;
+          bottom: 180%;
+          right: -15px;
+          opacity: 0;
+          transition: opacity vars.$transition-normal;
+          font-weight: normal;
+          font-size: vars.$font-caption;
+          box-shadow: 0 2px 10px vars.$shadow;
+          pointer-events: none;
+          line-height: 1.4;
+
+          &::after {
+            content: "";
+            position: absolute;
+            top: 100%;
+            right: 18px;
+            border-width: 5px;
+            border-style: solid;
+            border-color: vars.$bg-control transparent transparent transparent;
+          }
+        }
+
+        &:hover .experimental-tooltip {
+          visibility: visible;
+          opacity: 1;
+        }
+      }
+    }
+
+    // Model selection container
+    .model-selection-container {
+      display: flex;
+      gap: 10px;
+      width: 100%;
+
+      .select-dropdown {
+        flex: 1;
+      }
+    }
+
+    // Turn detection options
+    .turn-detection-options {
+      display: flex;
+      width: 100%;
+      border-radius: vars.$radius-sm;
+      overflow: hidden;
+      border: 1px solid vars.$border-default;
+
+      .option-button {
+        flex: 1;
+        background-color: vars.$bg-control;
+        color: vars.$text-secondary;
+        border: none;
+        padding: 6px 0;
+        font-size: vars.$font-body;
+        cursor: pointer;
+        transition: background-color vars.$transition-fast;
+
+        &:not(:last-child) {
+          border-right: 1px solid vars.$border-default;
+        }
+
+        &.active {
+          @include vars.state-selected-fill;
+        }
+
+        &:hover:not(.active):not(:disabled) {
+          background-color: vars.$bg-elevated;
+        }
+
+        &:disabled {
+          @include vars.disabled-state;
+          opacity: 0.6;
+
+          &.active {
+            background-color: vars.$text-disabled;
+          }
+        }
+      }
+    }
+
+    // Text input
+    .text-input {
+      width: 100%;
+      padding: 8px 10px;
+      background-color: vars.$bg-control;
+      border: 1px solid vars.$border-default;
+      border-radius: vars.$radius-sm;
+      color: vars.$text-primary;
+      font-size: vars.$font-body;
+      box-sizing: border-box;
+      transition: border-color vars.$transition-fast;
+
+      &:focus {
+        outline: none;
+        border-color: vars.$color-primary;
+      }
+
+      &::placeholder {
+        color: vars.$text-disabled;
+      }
+
+      &:disabled {
+        background-color: vars.$bg-surface;
+        color: vars.$text-disabled;
+        cursor: not-allowed;
+      }
+    }
+
+    // System instructions mode toggle button
+    .system-instructions-mode-toggle {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background-color: vars.$bg-control;
+      border: 1px solid vars.$border-default;
+      border-radius: vars.$radius-sm;
+      color: vars.$text-secondary;
+      cursor: pointer;
+      padding: 0 12px;
+      transition: all 0.2s;
+      white-space: nowrap;
+
+      span {
+        margin-left: 5px;
+        font-size: vars.$font-body;
+      }
+
+      &:hover:not(:disabled) {
+        background-color: vars.$bg-elevated;
+        border-color: vars.$border-strong;
+      }
+
+      &:disabled {
+        @include vars.disabled-state;
+      }
+    }
+
+    // Unlimited checkbox (for max tokens)
+    .label-with-checkbox {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .unlimited-checkbox {
+      display: inline-flex;
+      align-items: center;
+      margin-left: 12px;
+      cursor: pointer;
+      font-size: vars.$font-caption;
+      color: vars.$text-muted;
+
+      input[type="checkbox"] {
+        width: 14px;
+        height: 14px;
+        margin-right: 6px;
+        cursor: pointer;
+        accent-color: vars.$color-primary;
+
+        &:disabled {
+          cursor: not-allowed;
+          opacity: 0.6;
+        }
+      }
+
+      span {
+        user-select: none;
+      }
+
+      &:hover:not(:has(input:disabled)) {
+        color: vars.$text-secondary;
+      }
+    }
+
+    // Info messages
+    .models-info {
+      margin-top: 8px;
+      padding: 6px 10px;
+      border-radius: vars.$radius-sm;
+      font-size: vars.$font-caption;
+      background-color: vars.$color-success-bg;
+      color: vars.$color-primary;
+    }
+
+    // API key status
+    .api-key-status {
+      margin-top: 8px;
+      padding: 6px 10px;
+      border-radius: vars.$radius-sm;
+      font-size: vars.$font-caption;
+
+      &.success {
+        background-color: vars.$color-success-bg;
+        color: vars.$color-primary;
+      }
+
+      &.error {
+        background-color: vars.$color-error-bg;
+        color: vars.$color-error;
+      }
+
+      &.info {
+        background-color: vars.$color-info-bg;
+        color: vars.$color-info;
+      }
+    }
+  }
+}
+
+// The provider's speech-detection block on Advanced's Provider tab
+// (ProviderTurnDetectionControls), where the Speech section's summary links.
+// A plain wrapper, not a section, so `.settings-section.highlight` does not
+// reach it: it carries the sections' highlight itself. Empty when its
+// Controls have nothing to tune, and hidden then (the section before it
+// takes the `:last-child` resets, above).
+.turn-detection-tuning-block {
+  &.highlight { @include vars.jump-hint; }
+
+  &:empty {
+    display: none;
+  }
+}
+
+// Device list styles (shared)
+.device-list {
+  .device-option {
+    // The shared option-row dialect (see _variables.scss) — same voice as
+    // the engine picker's rows, per the 2026-08-22 unification decision.
+    @include vars.option-row;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 4px;
+    cursor: pointer;
+    position: relative;
+
+    &:hover:not(.disabled) {
+      @include vars.option-row-hover;
+    }
+
+    &.selected {
+      @include vars.option-row-selected;
+    }
+
+    &:focus-visible {
+      @include vars.focus-ring;
+    }
+
+    &.disabled {
+      @include vars.disabled-state;
+
+      &:hover {
+        border-color: vars.$border-subtle;
+        background: color-mix(in srgb, vars.$overlay-fg 2%, transparent);
+      }
+    }
+
+    &.loading {
+      opacity: 0.7;
+    }
+
+    span {
+      flex: 1;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .virtual-indicator {
+      margin-left: 8px;
+      flex-shrink: 0;
+    }
+  }
+}
+
+// Warning modal content styles
+.warning-modal-content {
+  text-align: center;
+  padding: 10px;
+
+  .warning-icon {
+    margin-bottom: 15px;
+  }
+
+  p {
+    margin-bottom: 10px;
+    color: vars.$text-secondary;
+    line-height: 1.5;
+
+    strong {
+      color: vars.$text-primary;
+    }
+  }
+
+  // Primary action on a permission warning: the user's next step is granting
+  // the permission, not acknowledging the message, so it sits above and reads
+  // as the affirmative choice.
+  // The alternative-path note: same weight as the body, visually set apart so
+  // it does not read as more of the same problem description.
+  .warning-note {
+    margin-top: 10px;
+    padding: 8px 10px;
+    border-left: 2px solid vars.$color-primary;
+    background-color: color-mix(in srgb, vars.$overlay-fg 4%, transparent);
+  }
+
+  .open-settings-button {
+    width: 100%;
+    padding: 10px 20px;
+    margin-top: 15px;
+    background-color: vars.$color-primary-fill;
+    color: vars.$color-on-primary;
+    border: none;
+    border-radius: vars.$radius-sm;
+    cursor: pointer;
+    font-size: vars.$font-title;
+    transition: background-color vars.$transition-fast;
+
+    &:hover {
+      background-color: vars.$color-primary-fill-hover;
+    }
+
+    // The acknowledge button becomes secondary when a real action is offered.
+    + .understand-button {
+      margin-top: 8px;
+      background-color: transparent;
+      border: 1px solid var(--border-color, vars.$border-default);
+      color: var(--text-secondary, vars.$text-tertiary);
+
+      &:hover {
+        background-color: color-mix(in srgb, vars.$overlay-fg 6%, transparent);
+      }
+    }
+  }
+
+  .understand-button {
+    width: 100%;
+    padding: 10px 20px;
+    margin-top: 15px;
+    background-color: vars.$color-primary-fill;
+    color: vars.$color-on-primary;
+    border: none;
+    border-radius: vars.$radius-sm;
+    cursor: pointer;
+    font-size: vars.$font-title;
+    transition: background-color vars.$transition-fast;
+
+    &:hover {
+      background-color: vars.$color-primary-fill-hover;
+    }
+  }
+}
+
+// License consent modal content styles (non-commercial-licensed model downloads)
+.license-consent-modal {
+  text-align: left;
+
+  &__icon {
+    text-align: center;
+    margin-bottom: 15px;
+  }
+
+  // The author's own legal text, quoted verbatim (e.g. Kyutai's prohibited-use notice).
+  &__notice {
+    margin: 0 0 10px;
+    padding: 8px 12px;
+    border-left: 3px solid tk.$color-warning;
+    color: vars.$text-secondary;
+    font-size: vars.$font-caption;
+    line-height: 1.5;
+    max-height: 160px;
+    overflow-y: auto;
+  }
+
+  p {
+    margin-bottom: 10px;
+    color: vars.$text-secondary;
+    line-height: 1.5;
+
+    strong {
+      color: vars.$text-primary;
+    }
+
+    a {
+      color: vars.$color-primary;
+    }
+  }
+
+  &__actions {
+    display: flex;
+    gap: 10px;
+    margin-top: 15px;
+
+    button {
+      flex: 1;
+      padding: 10px 20px;
+      border: none;
+      border-radius: vars.$radius-sm;
+      cursor: pointer;
+      font-size: vars.$font-title;
+      transition: background-color vars.$transition-fast;
+    }
+  }
+
+  &__cancel {
+    background-color: vars.$bg-surface;
+    color: vars.$text-primary;
+
+    &:hover {
+      background-color: color-mix(in srgb, vars.$overlay-fg 10%, transparent);
+    }
+  }
+
+  &__accept {
+    background-color: vars.$color-primary-fill;
+    color: vars.$color-on-primary;
+
+    &:hover {
+      background-color: vars.$color-primary-fill-hover;
+    }
+  }
+}
+
+// Soniox voice-cloning review step (SonioxCloneReviewStep): playback +
+// naming + the consent statement folded into the accept button. Mirrors
+// .license-consent-modal's layout above.
+//
+// It used to render inside the shared Modal's .modal-content; since the merge
+// (2026-09-18) it renders inside VoiceCreateModal's `.voice-modal__body`
+// instead — a 420px frame rather than 700px, padded 14px/16px rather than
+// 20px, and a flex column. Verified by rendering at both the default and the
+// managed variant (long notice + error row) before the move was accepted;
+// jsdom has no layout, so nothing in the suite can catch a regression here.
+//
+// Either way it is OUTSIDE .settings-section/.config-section — the canonical
+// .text-input rule and the shared @keyframes spin below are both scoped
+// (nested selector / same-file-only convention) in ways that don't reach in
+// here, so this block stays deliberately self-contained: it duplicates the
+// input treatment and defines its own spin keyframes rather than reaching
+// for either.
+//
+// The prefix was `soniox-clone-confirm-modal` until it was renamed to
+// `voice-review` — it named a non-modal after the dialog it used to be. The
+// rename was checked the only way a stylesheet edit can be: the compiled css
+// was diffed with the prefix normalised (identical, so nothing but the name
+// moved) and the rendered dialog was pixel-diffed in two states (0 differing
+// pixels). The block stays in THIS file rather than moving next to the
+// component; moving it would change emission order against `.text-input` and
+// `.voice-capture-error`, which is a separate change with its own risk.
+.voice-review {
+  text-align: left;
+
+  // .modal-content defines no font-size, so text here would otherwise
+  // inherit the browser's 16px default — larger than the app's body copy.
+  font-size: vars.$font-body;
+
+  p {
+    // .modal-body already pads 20px on every side — the browser's default
+    // 1em top margin on <p> stacked on top of it, doubling the gap under
+    // the title bar. Zero everything but the bottom spacing.
+    margin: 0 0 10px;
+    color: vars.$text-secondary;
+    font-size: vars.$font-body;
+    line-height: 1.5;
+  }
+
+  // Managed-account statement about where the recording goes, shown above the
+  // (hidden, for managed) name field. Smaller and dimmer than the intro copy
+  // above so it reads as a footnote, not another instruction.
+  //
+  // Element-qualified (`p#{&}__notice`, not `&__notice`): the notice IS a
+  // <p>, so an unqualified class selector (specificity 0,1,0) loses to the
+  // sibling `p` rule above (`.voice-review p`, specificity
+  // 0,1,1), which sets the same three properties — font-size and margin
+  // silently never applied, only opacity survived. This compiles to
+  // `.voice-review p.voice-review__notice`
+  // (specificity 0,2,1), which beats the sibling `p` rule outright rather
+  // than needing to rely on a same-specificity source-order tiebreak.
+  // Written via `#{&}` interpolation rather than a bare leading `p&` — Dart
+  // Sass (this project's compiler) rejects `&` anywhere but the start of a
+  // compound selector, so `p&__notice` fails to build; interpolating the
+  // parent selector into a string first sidesteps that restriction.
+  p#{&}__notice {
+    margin: 0 0 12px;
+    font-size: 12px;
+    line-height: 1.5;
+    opacity: 0.75;
+  }
+
+  // Custom audio player replacing native <audio controls> (unstyled browser
+  // chrome that clashes with the dark design system). The real <audio>
+  // element stays mounted but visually hidden — playback state is driven by
+  // its own play/pause/timeupdate/loadedmetadata/ended events.
+  &__player {
+    display: flex;
+    align-items: center;
+    gap: vars.$space-2;
+    margin-bottom: 12px;
+    padding: vars.$space-2 vars.$space-3;
+    background-color: vars.$bg-control;
+    border: 1px solid vars.$border-default;
+    border-radius: vars.$radius-sm;
+  }
+
+  &__audio-el {
+    display: none;
+  }
+
+  &__play-toggle {
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border: none;
+    border-radius: 50%;
+    background-color: vars.$color-primary-fill;
+    color: vars.$color-on-primary;
+    cursor: pointer;
+    transition: background-color vars.$transition-fast;
+
+    &:hover {
+      background-color: vars.$color-primary-fill-hover;
+    }
+  }
+
+  &__progress {
+    flex: 1;
+    height: 4px;
+    background-color: vars.$bg-elevated;
+    border-radius: 2px;
+    cursor: pointer;
+  }
+
+  &__progress-fill {
+    height: 100%;
+    background-color: vars.$color-primary;
+    border-radius: 2px;
+    transition: width 0.1s linear;
+  }
+
+  &__time {
+    flex-shrink: 0;
+    font-size: vars.$font-caption;
+    color: vars.$text-secondary;
+    white-space: nowrap;
+  }
+
+  // Duplicated (not inherited) from the canonical .text-input rule earlier in
+  // this file — that rule is nested under .config-section/.settings-section
+  // and never reaches this modal.
+  .text-input {
+    width: 100%;
+    padding: 8px 10px;
+    margin-bottom: 10px;
+    background-color: vars.$bg-control;
+    border: 1px solid vars.$border-default;
+    border-radius: vars.$radius-sm;
+    color: vars.$text-primary;
+    font-size: vars.$font-body;
+    box-sizing: border-box;
+    transition: border-color vars.$transition-fast;
+
+    &:focus {
+      outline: none;
+      border-color: vars.$color-primary;
+    }
+
+    &::placeholder {
+      color: vars.$text-disabled;
+    }
+
+    &:disabled {
+      background-color: vars.$bg-surface;
+      color: vars.$text-disabled;
+      cursor: not-allowed;
+    }
+  }
+
+  // Usage-rights checkbox gating the confirm button. The native input is
+  // visually hidden and replaced by a drawn box so the control matches the
+  // design system instead of rendering as OS browser chrome.
+  &__consent {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 10px;
+    color: vars.$text-secondary;
+    font-size: vars.$font-body;
+    cursor: pointer;
+    user-select: none;
+
+    input[type='checkbox'] {
+      position: absolute;
+      opacity: 0;
+      width: 1px;
+      height: 1px;
+      pointer-events: none;
+    }
+
+    &-box {
+      flex-shrink: 0;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 16px;
+      height: 16px;
+      box-sizing: border-box;
+      background-color: vars.$bg-control;
+      border: 1px solid vars.$border-strong;
+      border-radius: vars.$radius-sm;
+      color: vars.$text-primary;
+      transition: background-color vars.$transition-fast, border-color vars.$transition-fast;
+    }
+
+    input:checked + &-box {
+      background-color: vars.$color-primary;
+      border-color: vars.$color-primary;
+    }
+
+    input:focus-visible + &-box {
+      @include vars.focus-ring;
+    }
+
+    input:disabled + &-box {
+      @include vars.disabled-state;
+    }
+
+    &:hover input:not(:disabled) + &-box {
+      border-color: vars.$color-primary;
+    }
+  }
+
+  // Compact, right-aligned footer buttons matching the app's form-modal
+  // convention (.import-btn in ModelImportModal.scss) — NOT the full-width
+  // emphasis buttons of .license-consent-modal, which is a warning dialog.
+  &__actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 15px;
+
+    button {
+      font: inherit;
+      font-size: vars.$font-caption;
+      font-weight: vars.$weight-semibold;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 12px;
+      border: 1px solid vars.$border-strong;
+      border-radius: vars.$radius-md;
+      cursor: pointer;
+      transition: border-color vars.$transition-fast, background-color vars.$transition-fast;
+
+      &:disabled {
+        @include vars.disabled-state;
+      }
+
+      &:focus-visible {
+        @include vars.focus-ring;
+      }
+    }
+  }
+
+  &__cancel {
+    background-color: vars.$bg-control;
+    color: vars.$text-primary;
+
+    &:hover:not(:disabled) {
+      border-color: vars.$color-primary;
+    }
+  }
+
+  &__accept {
+    background-color: vars.$color-primary-fill;
+    border-color: vars.$color-primary;
+    color: vars.$color-on-primary;
+
+    &:hover:not(:disabled) {
+      background-color: vars.$color-primary-fill-hover;
+      border-color: vars.$color-primary-hover;
+    }
+  }
+
+  // Create-in-progress spinner on the accept button — local keyframes, not
+  // the shared @keyframes spin defined later in this file, so this block
+  // never depends on another rule's placement.
+  &__spinner {
+    animation: soniox-clone-confirm-spin 0.8s linear infinite;
+  }
+}
+
+@keyframes soniox-clone-confirm-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+// The one range slider, top level so a `.config-section` row gets it as well as a
+// `.settings-section .setting-item` (the providers' options, the segmentation pauses). Drawn as Display's
+// background opacity is (owner, 2026-11-15): the browser's own slider in the primary colour, its run filled.
+.slider {
+  width: 100%;
+  accent-color: vars.$color-primary;
+  cursor: pointer;
+
+  &:disabled {
+    @include vars.disabled-state;
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+}
+
+// Language pair row styles
+.language-pair-row {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  gap: 16px;
+  align-items: end;
+
+  .language-select-group {
+    display: flex;
+    flex-direction: column;
+
+    label {
+      font-size: vars.$font-body;
+      color: vars.$text-secondary;
+      margin-bottom: 6px;
+      font-weight: vars.$weight-normal;
+    }
+  }
+
+  .language-arrow {
+    color: vars.$text-disabled;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+  }
+}
+
+.language-warning {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin-top: 8px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: tk.$color-recommended;
+
+  svg {
+    flex-shrink: 0;
+    margin-top: 2px;
+  }
+}
+
+.language-mirror-line {
+  margin-top: 6px;
+  font-size: 12px;
+  color: vars.$text-secondary;
+}
+
+.language-swap-btn {
+  background: none;
+  border: 1px solid vars.$border-default;
+  border-radius: vars.$radius-sm;
+  color: vars.$text-disabled;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  // Match the select input height (8px top/bottom padding + font line height)
+  padding: 8px 6px;
+  transition: color 0.15s, border-color 0.15s;
+
+  &:hover:not(:disabled) {
+    color: vars.$text-primary;
+    border-color: vars.$text-muted;
+  }
+
+  &:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+}
+
+.language-model-warning {
+  @include vars.status-box(vars.$color-warning, vars.$color-warning-bg, vars.$color-warning-border);
+  margin-top: 8px;
+  align-items: flex-start;
+
+  &__link {
+    // A <button> since 2026-08-23 (href-less anchors are not keyboard
+    // focusable) — reset the UA button chrome so it keeps the link look.
+    background: none;
+    border: none;
+    padding: 0;
+    font: inherit;
+    color: vars.$color-warning;
+    text-decoration: underline;
+    cursor: pointer;
+    &:hover {
+      opacity: 0.8;
+    }
+    &:focus-visible {
+      @include vars.focus-ring;
+    }
+  }
+}
+
+// Language select styles
+.language-select,
+.select-dropdown {
+  width: 100%;
+  background: vars.$bg-control;
+  border: 1px solid vars.$border-default;
+  color: vars.$text-primary;
+  padding: 6px 10px;
+  border-radius: vars.$radius-sm;
+  font-size: vars.$font-body;
+  cursor: pointer;
+  -webkit-appearance: none;
+  -moz-appearance: none;
+  appearance: none;
+  background-image: url("data:image/svg+xml;charset=US-ASCII,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22292.4%22%20height%3D%22292.4%22%3E%3Cpath%20fill%3D%22%23FFFFFF%22%20d%3D%22M287%2069.4a17.6%2017.6%200%200%200-13-5.4H18.4c-5%200-9.3%201.8-12.9%205.4A17.6%2017.6%200%200%200%200%2082.2c0%205%201.8%209.3%205.4%2012.9l128%20127.9c3.6%203.6%207.8%205.4%2012.8%205.4s9.2-1.8%2012.8-5.4L287%2095c3.5-3.5%205.4-7.8%205.4-12.8%200-5-1.9-9.2-5.5-12.8z%22%2F%3E%3C%2Fsvg%3E");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+  background-size: 12px;
+
+  &:focus {
+    outline: none;
+    border-color: vars.$color-primary;
+  }
+
+  &:disabled {
+    background-color: vars.$bg-surface;
+    color: vars.$text-disabled;
+    @include vars.disabled-state;
+    opacity: 0.6;
+  }
+}
+
+// ── Customizable select (appearance: base-select, Chromium 135+) ──────────
+// One shared layer replaces every classic select's OS-drawn popup — which
+// ignores our theme beyond option colors — with a themed picker on the
+// in-window top layer. @supports guards it: the extension's floor is Chrome
+// 116, and anything older keeps today's classic popup untouched (rich option
+// markup is likewise gated in TSX — see supportsBaseSelect()).
+// The line between the pinned languages and the rest of the list: a thin rule in the open list, not a whole row. The
+// History file options' language lists (the app's .select-dropdown) draw it the same way.
+.language-select option[value='__pin-separator__'],
+.select-dropdown option[value='__pin-separator__'] {
+  height: 1px;
+  min-height: 0;
+  margin: 4px 6px;
+  padding: 0;
+  overflow: hidden;
+  font-size: 0;
+  line-height: 0;
+  background: vars.$border-subtle;
+  pointer-events: none;
+}
+
+@supports (appearance: base-select) {
+  .language-select,
+  .select-dropdown,
+  .provider-select,
+  .language-receive {
+    &,
+    &::picker(select) {
+      appearance: base-select;
+    }
+
+    // base-select renders its own ::picker-icon chevron; the data-URI arrow
+    // from the classic styling would double it.
+    background-image: none;
+
+    &::picker-icon {
+      color: vars.$text-muted;
+    }
+
+    &:open {
+      border-color: vars.$color-primary;
+    }
+
+    &::picker(select) {
+      background: vars.$bg-surface;
+      border: 1px solid vars.$border-default;
+      border-radius: vars.$radius-md;
+      box-shadow: 0 8px 24px vars.$shadow-strong;
+      padding: 4px;
+      margin-top: 4px;
+      // Long lists (35+ languages) scroll inside the picker. The top layer
+      // already clamps to the viewport; this keeps the list hand-sized.
+      max-height: 320px;
+      overflow-y: auto;
+      scrollbar-width: thin;
+    }
+
+    // Group headers ("Presets" / "My Voices" in the voice dropdown). The UA
+    // paints an <optgroup>'s `label` attribute in BLACK — 1.4:1 against the
+    // $bg-surface picker, so it reads as a missing header — and gives it no
+    // box we can align, leaving it a few px left of the option text. The
+    // customizable-select spec's stylable replacement is a <legend> child,
+    // which Chromium renders INSTEAD of the attribute; VoiceLibrarySection
+    // emits one behind supportsBaseSelect().
+    //
+    // The optgroup rules still land on a group carrying only the attribute,
+    // which keeps it legible. They must stay VERTICAL-only, though: options
+    // are the optgroup's children, so horizontal padding here would indent
+    // them too. The label's own inset belongs on the legend.
+    optgroup {
+      padding: 10px 0 4px;
+      font-size: vars.$font-caption;
+      font-weight: vars.$weight-semibold;
+      color: vars.$text-muted;
+
+      // The first group opens the picker, where the picker's own 4px padding
+      // is already the separation a later group needs 10px to get.
+      &:first-of-type {
+        padding-top: 4px;
+      }
+
+      legend {
+        display: block;
+        margin: 0;
+        // Matches the option's horizontal padding so the header and the names
+        // under it share one left edge.
+        padding: 0 10px;
+      }
+    }
+
+    option {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 10px;
+      border-radius: vars.$radius-sm;
+      font-size: vars.$font-title;
+      color: vars.$text-primary;
+      background: transparent;
+      cursor: pointer;
+
+      &:hover,
+      &:focus {
+        background: vars.$bg-control;
+      }
+
+      &:disabled {
+        color: vars.$text-disabled;
+        cursor: not-allowed;
+      }
+
+      // Push the checkmark to the row's far end. It is the option's FIRST
+      // flex item in the UA stylesheet, so `margin-left: auto` alone shoves
+      // the content after it to the right edge instead — `order: 1` has to
+      // move the checkmark box last first.
+      &::checkmark {
+        color: vars.$color-primary;
+        order: 1;
+        margin-left: auto;
+      }
+    }
+  }
+
+  // Rich provider rows: icon + name-line (name · engine credit) + description.
+  // The option markup lives in ProviderSection.tsx; .provider-name-line and
+  // .powered-by are the shared styles used across the settings panel.
+  .provider-select {
+    // The closed control holds a two-line row, like the old .provider-info.
+    padding: 12px;
+
+    option {
+      align-items: center;
+      gap: 12px;
+    }
+
+    // The closed control's content is <selectedcontent> — a CLONE of the
+    // chosen option, not an option — so the option flex rule above does not
+    // reach it. Without this the icon stacks on its own line above the name
+    // instead of sitting beside it the way the old .provider-info row did.
+    selectedcontent {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+
+      // The closed control is a clone of the chosen option. Once the user has
+      // chosen the provider we recommend, saying so again argues with someone
+      // already persuaded — and the row is tighter without it.
+      .provider-recommended {
+        display: none;
+      }
+
+      // One line once chosen (owner, 2026-11-15): the description is for choosing, in the list.
+      .provider-select__description {
+        display: none;
+      }
+    }
+
+    &::picker(select) {
+      // Provider descriptions run long; let rows breathe a little more.
+      max-height: 380px;
+    }
+
+    .provider-select__icon {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex: none;
+      color: vars.$text-muted;
+    }
+
+    .provider-select__text {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+
+    .provider-select__name {
+      font-size: vars.$font-title;
+      font-weight: vars.$weight-medium;
+      color: vars.$text-primary;
+    }
+
+    // An option that cannot be chosen: its name steps down to the secondary text colour, and its reason stays
+    // as readable as on any other row.
+    option:disabled .provider-select__name {
+      color: vars.$text-secondary;
+    }
+
+    .provider-select__description {
+      font-size: vars.$font-caption;
+      color: vars.$text-muted;
+    }
+  }
+}
+
+// Provider section styles
+.provider-selection-area {
+  margin-bottom: vars.$space-2;
+  position: relative;
+  // Lets .engine-status-line's device segment respond to THIS area's own
+  // width rather than the whole settings panel's — the picker can be
+  // narrower than the panel (e.g. inside a pushed sub-page).
+  container-type: inline-size;
+}
+
+/* Engine status line (local_native only): one line under the provider
+ * <select> — installed engine version, sokuji-native version, backend and
+ * device once ready, or a compact actionable status otherwise. Below body
+ * text at the descriptions' 12px (one type scale on the settings pages, owner
+ * 2026-12-09), muted, since it is a live status, not descriptive copy. */
+.engine-status-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  min-width: 0;
+  font-size: 12px;
+  color: vars.$text-muted;
+
+  // At the end of a sentence (the native engine's hint on Local models and storage): it flows with the text, takes
+  // its size and colour, and wraps there instead of being cut.
+  &--inline {
+    display: inline-flex;
+    margin: 0 0 0 4px;
+    font-size: inherit;
+    color: inherit;
+    vertical-align: baseline;
+  }
+
+  &--inline &__text {
+    white-space: normal;
+    overflow: visible;
+  }
+
+  &__dot {
+    flex: none;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    box-sizing: border-box;
+    background: vars.$text-muted;
+    border: 1px solid transparent;
+
+    &--ready { background: vars.$color-primary; }
+    // Hollow = "not actively wrong, just not there yet" (starting / not
+    // installed) — an outline reads as pending, not filled colour states.
+    &--hollow { background: transparent; border-color: vars.$text-muted; }
+    &--warn { background: tk.$color-recommended; }
+    &--error { background: tk.$color-error; }
+  }
+
+  &__text {
+    font-variant-numeric: tabular-nums;
+    flex: 1 1 auto;
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+
+    // Version/backend/device tokens read better tabular — same convention
+    // as .model-chip-value for the same kind of content.
+  }
+
+  &__device {
+    // Hidden entirely below 360px (see the container query) rather than
+    // ellipsis-truncated mid-word — the backend label alone still reads.
+  }
+
+}
+
+@container (max-width: 360px) {
+  .engine-status-line__device {
+    display: none;
+  }
+}
+
+/* Provider name + engine credit sharing one line.
+ *
+ * The Kizuna-managed twins are all named "KizunaAI", so the vendor is what
+ * tells them apart; giving it its own line would make every row a line taller
+ * for information that fits beside the name. Wrapping is allowed rather than
+ * truncating — at the 300px minimum panel width the line still fits with room
+ * for a vendor name about five characters longer than today's.
+ *
+ * Four text levels, in order of loudness: name (primary) > vendor (secondary)
+ * > description (muted) = "Powered by" (muted, but 9.5px and uppercased, so
+ * size and case carry the demotion where colour has run out of steps). */
+.provider-name-line {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-bottom: 2px;
+
+  .provider-select__name {
+    margin-bottom: 0;
+  }
+}
+
+// The one provider we recommend, marked in the list. Last in the name line so
+// it never pushes the engine credit away from the name it qualifies, and
+// nowrap so the two-word label breaks the line rather than itself.
+.provider-recommended {
+  font-style: normal;
+  white-space: nowrap;
+  font-size: 11px;
+  line-height: 1.5;
+  padding: 1px 6px;
+  border-radius: 10px;
+  background: color-mix(in srgb, vars.$color-primary 15%, transparent);
+  color: vars.$color-primary;
+}
+
+// An engine no longer updated (owner, 2026-12-09: the WASM/WebGPU one, where the native one is offered): the
+// recommended tag's shape in grey, after the name. Kept in the closed control too: it is what the user runs today.
+.provider-retiring {
+  font-style: normal;
+  white-space: nowrap;
+  font-size: 11px;
+  line-height: 1.5;
+  padding: 1px 6px;
+  border-radius: 10px;
+  background: color-mix(in srgb, vars.$text-muted 15%, transparent);
+  color: vars.$text-muted;
+}
+
+.powered-by {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  font-size: 11px;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: vars.$text-muted;
+  white-space: nowrap;
+
+  .powered-by-vendor {
+    font-size: 11px;
+    font-weight: vars.$weight-semibold;
+    letter-spacing: 0;
+    text-transform: none;
+    color: vars.$text-secondary;
+  }
+}
+
+// API key input styles
+.api-key-input-group {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 12px;
+
+  .api-key-input {
+    flex: 1;
+    background: vars.$bg-control;
+    border: 1px solid vars.$border-default;
+    color: vars.$text-primary;
+    padding: 6px 10px;
+    border-radius: vars.$radius-sm;
+    font-size: vars.$font-body;
+    transition: all vars.$transition-fast;
+
+    &:focus {
+      outline: none;
+      border-color: vars.$color-primary;
+      background: vars.$bg-control;
+    }
+
+    &.valid {
+      border-color: vars.$color-primary;
+    }
+
+    &.invalid {
+      border-color: vars.$color-error;
+    }
+
+    &:disabled {
+      @include vars.disabled-state;
+    }
+
+    &::placeholder {
+      color: vars.$text-disabled;
+    }
+  }
+
+  .validate-button {
+    background: vars.$color-primary-fill;
+    border: none;
+    color: vars.$color-on-primary;
+    padding: 6px 14px;
+    border-radius: vars.$radius-sm;
+    font-size: vars.$font-caption;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all vars.$transition-fast;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+
+    &:hover:not(:disabled) {
+      background: vars.$color-primary-fill-hover;
+    }
+
+    &:disabled {
+      background: vars.$bg-elevated;
+      cursor: not-allowed;
+    }
+
+    .spinner {
+      width: 14px;
+      height: 14px;
+      border: 2px solid transparent;
+      border-top-color: vars.$text-primary;
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+  }
+}
+
+// "Find models" under a text-model service's key (`FindModels`): outside `.api-key-input-group`, so it takes the
+// validate button's size, height, corners and disabled state itself, in the secondary colours, below Validate.
+.find-models__button {
+  background: vars.$bg-control;
+  border: 1px solid vars.$border-default;
+  color: vars.$text-primary;
+  padding: 5px 14px;
+  border-radius: vars.$radius-sm;
+  font-size: vars.$font-body;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all vars.$transition-fast;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+
+  &:hover:not(:disabled) {
+    border-color: vars.$color-primary;
+  }
+
+  &:disabled {
+    @include vars.disabled-state;
+    cursor: not-allowed;
+  }
+
+  .spinner {
+    width: 14px;
+    height: 14px;
+    border: 2px solid transparent;
+    border-top-color: vars.$text-primary;
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+  }
+}
+
+// A provider's credential choice (F4; `CredentialForm`).
+.credential-choice-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 12px;
+
+  .api-key-input-group {
+    margin-bottom: 0;
+
+    &:first-child {
+      .api-key-input {
+        border-radius: vars.$radius-sm;
+      }
+    }
+  }
+
+  // The shared segmented look (vars.segmented-option); only the layout is
+  // local, since ModePicker and the noise-suppression control scope their own.
+  .segmented-control {
+    display: inline-flex;
+    align-items: stretch;
+    align-self: flex-start;
+    border: 1px solid vars.$border-default;
+    border-radius: vars.$radius-md;
+    overflow: hidden;
+
+    .segmented-option {
+      @include vars.segmented-option;
+
+      // This control sizes to its content: a heavier active label would move
+      // its divider on every toggle, so the weight stays put here.
+      &.active { font-weight: inherit; }
+    }
+  }
+}
+
+// API key info/warning styles
+.api-key-info {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  background: vars.$color-success-bg;
+  border: 1px solid vars.$color-success-border;
+  border-radius: vars.$radius-sm;
+  margin-bottom: 12px;
+
+  .success-icon {
+    color: vars.$color-primary;
+    flex-shrink: 0;
+  }
+
+  span {
+    color: vars.$color-primary;
+    font-size: vars.$font-title;
+  }
+
+  .spinner {
+    width: 14px;
+    height: 14px;
+    border: 2px solid transparent;
+    border-top-color: vars.$color-primary;
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+  }
+}
+
+.api-key-warning {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  background: vars.$color-warning-bg;
+  border: 1px solid vars.$color-warning-border;
+  border-radius: vars.$radius-sm;
+  margin-bottom: 12px;
+
+  .warning-icon {
+    color: vars.$color-warning;
+    flex-shrink: 0;
+  }
+
+  span {
+    color: vars.$color-warning;
+    font-size: vars.$font-title;
+  }
+
+  // Same inline-link look as .models-link, plus the chrome reset a <button>
+  // needs: the sign-in affordance opens a popover rather than navigating, so
+  // it is a button, and without the reset it renders as a grey box mid-sentence.
+  .sign-in-link {
+    background: none;
+    border: none;
+    padding: 0;
+    font: inherit;
+    color: vars.$color-primary;
+    cursor: pointer;
+    text-decoration: underline;
+
+    &:hover {
+      opacity: 0.8;
+    }
+  }
+}
+
+.tutorial-link {
+  margin-top: 6px;
+  margin-bottom: 8px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+
+  a {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    color: vars.$color-primary;
+    font-size: vars.$font-caption;
+    text-decoration: none;
+
+    &:hover {
+      text-decoration: underline;
+    }
+  }
+
+  .tutorial-dismiss {
+    background: none;
+    border: none;
+    color: vars.$text-disabled;
+    cursor: pointer;
+    padding: 2px;
+    display: inline-flex;
+    align-items: center;
+    margin-left: 4px;
+
+    &:hover {
+      color: vars.$text-muted;
+    }
+  }
+}
+
+// CredentialForm's live region for a caution: present while empty so a screen reader hears what typing
+// brings, and no box of its own, so an empty one adds no gap to the column it sits in.
+.credential-caution {
+  display: contents;
+}
+
+.validation-message {
+  padding: 6px 10px;
+  border-radius: vars.$radius-sm;
+  font-size: vars.$font-caption;
+  // Last child of .config-section, whose own padding-bottom already provides
+  // the space below — a bottom margin here read as an asymmetric double gap.
+  margin-top: vars.$space-3;
+  margin-bottom: 0;
+
+  &.success {
+    background: color-mix(in srgb, tk.$color-success 10%, transparent);
+    border: 1px solid color-mix(in srgb, tk.$color-success 30%, transparent);
+    color: tk.$color-success;
+  }
+
+  &.error {
+    background: vars.$color-error-bg;
+    border: 1px solid vars.$color-error-border;
+    color: vars.$color-error;
+  }
+
+  // Said about what was entered, stopping nothing (a key sent unencrypted).
+  &.caution {
+    background: color-mix(in srgb, tk.$color-warning 10%, transparent);
+    border: 1px solid color-mix(in srgb, tk.$color-warning 30%, transparent);
+    color: tk.$color-warning;
+  }
+
+  .models-link {
+    color: vars.$color-primary;
+    cursor: pointer;
+    text-decoration: underline;
+
+    &:hover {
+      opacity: 0.8;
+    }
+  }
+}
+
+// Animation keyframes
+@keyframes spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+// The jump locator's run (vars.jump-hint).
+@include vars.jump-hint-keyframes;
+
+// Animated trailing dots for the LOCAL_NATIVE "Starting the local engine" line.
+@keyframes local-native-dots {
+  0%   { content: ''; }
+  25%  { content: '.'; }
+  50%  { content: '..'; }
+  75%  { content: '...'; }
+  100% { content: ''; }
+}
+
+.local-inference-info {
+  .model-info {
+    margin-top: vars.$space-2;
+  }
+
+  // Sidecar lifecycle line (starting / unavailable): a subtle status row, not a
+  // bare heading. `.model-info` alone has no font styling, so the text otherwise
+  // inherits the large default. Muted body text; the starting state gets animated
+  // trailing dots (the visible text carries no static ellipsis).
+  .local-native-status {
+    font-size: vars.$font-body;
+    color: vars.$text-muted;
+
+    &.is-loading::after {
+      content: '';
+      animation: local-native-dots 1.4s steps(1, end) infinite;
+    }
+
+    &.is-error {
+      color: vars.$text-secondary;
+    }
+  }
+
+  .model-inline {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+  }
+
+  .model-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 8px;
+    background: color-mix(in srgb, vars.$overlay-fg 5%, transparent);
+    border: 1px solid vars.$border-subtle;
+    border-radius: vars.$radius-sm;
+    cursor: pointer;
+    transition: all vars.$transition-fast;
+    font: inherit;
+    color: inherit;
+
+    &:hover {
+      background: color-mix(in srgb, vars.$overlay-fg 10%, transparent);
+      border-color: vars.$color-primary;
+    }
+  }
+
+  .model-chip-label {
+    font-size: 11px;
+    color: vars.$text-muted;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+
+  .model-chip-value {
+    font-family: monospace;
+    font-size: 11px;
+    color: vars.$text-secondary;
+
+    &.model-ok {
+      color: vars.$color-success;
+    }
+
+    &.model-warn {
+      color: vars.$color-warning;
+    }
+  }
+
+  // A labeled chip row (Finding 1: chips follow the audio mode). In 'both'
+  // mode two of these stack — "Me" (speaker, src→tgt) above "Other"
+  // (participant, tgt→src) — so which group is whose is never ambiguous.
+  // The label reuses .model-chip-label's small-caps look.
+  .model-inline-group {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+
+    &:not(:last-child) {
+      margin-bottom: 4px;
+    }
+  }
+
+  .model-inline-group__label {
+    font-size: 11px;
+    color: vars.$text-muted;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    flex-shrink: 0;
+  }
+
+  .memory-estimate {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 4px;
+    font-size: 12px;
+    color: vars.$text-muted;
+  }
+
+  .memory-estimate__label { opacity: 0.7; }
+  .memory-estimate__warn { color: tk.$color-error; }
+}
+
+// Help section buttons (shared between SimpleSettings and AdvancedSettings)
+.restart-onboarding-button {
+  display: flex;
+  align-items: center;
+  gap: vars.$space-2;
+  padding: 10px 16px;
+  background: transparent;
+  border: 1px solid vars.$border-default;
+  border-radius: vars.$radius-md;
+  color: vars.$text-muted;
+  font-size: vars.$font-body;
+  cursor: pointer;
+  transition: all vars.$transition-fast;
+
+  &:hover {
+    background: color-mix(in srgb, vars.$overlay-fg 5%, transparent);
+    border-color: vars.$border-strong;
+    color: vars.$text-primary;
+  }
+
+  &:disabled {
+    opacity: vars.$disabled-opacity;
+    cursor: not-allowed;
+  }
+
+  svg {
+    width: 16px;
+    height: 16px;
+  }
+}
+
+// Help section layout
+.help-links {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: vars.$space-2;
+  font-size: vars.$font-caption;
+}
+
+// Diagnostic logs: a help link carrying a switch track scaled to the row, the
+// shape every other switch in Settings has (ToggleSwitch), so its state reads
+// at a glance — a line-art toggle icon only moved a dot from side to side.
+// The track keeps its own colours on hover: hover tints the label, as on every
+// link in the row, and must never look like "on".
+.help-link__switch {
+  position: relative;
+  flex-shrink: 0;
+  width: 20px;
+  height: 11px;
+  border-radius: 6px;
+  background: vars.$toggle-bg-off;
+  transition: background-color vars.$transition-fast;
+
+  &::before {
+    content: "";
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: vars.$text-secondary;
+    transition: transform vars.$transition-fast, background-color vars.$transition-fast;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    &, &::before { transition: none; }
+  }
+}
+
+.help-link--toggle.is-on .help-link__switch {
+  background: vars.$toggle-bg-on;
+
+  &::before {
+    transform: translateX(9px);
+    background: vars.$text-primary;
+  }
+}
+
+.help-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: vars.$text-muted;
+  cursor: pointer;
+  text-decoration: none;
+  transition: color vars.$transition-fast;
+
+  // These are <button>s: an <a> with no href is not keyboard-focusable, so
+  // none of these actions could be reached without a mouse. Shed the control
+  // chrome so they still read as the links they look like.
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  font-size: inherit;
+  line-height: inherit;
+  text-align: left;
+
+  &:focus-visible {
+    @include vars.focus-ring;
+  }
+
+  &:hover {
+    color: vars.$color-primary;
+  }
+
+  &.disabled {
+    opacity: vars.$disabled-opacity;
+    cursor: not-allowed;
+    pointer-events: none;
+  }
+
+  // Unlike `.disabled` above, hover must still work here: the link stays
+  // clickable-looking so its title attribute (the session-active notice)
+  // can be read on hover, and the click handler itself no-ops instead.
+  &.is-disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  // The update check's result, for five seconds (spec 2026-10-05 §5).
+  &--ok { color: vars.$color-primary; }
+  &--error { color: tk.$color-error; }
+}
+
+// Interface language: a picker that has to read as a link, because that is the
+// weight it now carries. The <select> keeps its native behaviour — the list is
+// 30 long and the platform renders it outside this panel, with keyboard and
+// type-ahead for free — but sheds every visual sign of being a form control,
+// so it sits level with "Restart Setup Guide" beside it rather than towering
+// over it.
+// The picker keeps a link's weight — no border, no filled background, the
+// same muted colour as the links beside it — but it must still read as
+// something you can open, so it keeps its chevron. `.help-link__select` joins
+// the shared base-select layer below, which themes the popup and, because a
+// base-select control lays out to its SELECTED option rather than its longest
+// one, also sizes it correctly: measured at 54px for 日本語 against 148px for
+// the same list drawn as a classic OS widget.
+.help-link--picker {
+  // Layout comes from .help-link; only the select's own box needs correcting.
+
+  .help-link__select {
+    background: transparent;
+    border: none;
+    border-radius: 3px;
+    padding: 0 2px;
+    margin: 0;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+
+    // A base-select control carries a UA minimum height of 24px — a touch
+    // target — against the 13.85px of text in the links beside it, and its
+    // chevron holds a full line box on top of that. The row's boxes were
+    // centred on each other either way, but the eye aligns a line of links on
+    // their TEXT, and a taller box centres its text somewhere else.
+    //
+    // `1lh` is exactly the line box the neighbouring spans occupy, so the
+    // select's text sits on their baseline instead of floating above it.
+    min-height: 0;
+    height: 1lh;
+    align-items: center;
+
+    &:disabled { cursor: not-allowed; }
+
+    // Classic fallback (Chrome 116–134, the extension's floor): the popup is
+    // drawn by the OS and ignores this theme past the option colours.
+    //
+    // Known difference, accepted rather than worked around: a classic select
+    // is as wide as its longest option, so on those versions picking 日本語
+    // still reserves the width of "Português (Portugal)" and can push a link
+    // onto another line. Sizing it correctly there needs a mirrored span with
+    // the select overlaid transparently on top — which this file carried for
+    // one commit and which also hides the chevron, the thing that tells a
+    // borderless control it can be opened. On a path where the popup is
+    // already unthemed, a wide control is the smaller cost.
+    option { color: initial; background: initial; }
+  }
+}
+
+@supports (appearance: base-select) {
+  .help-link--picker .help-link__select {
+    &,
+    &::picker(select) { appearance: base-select; }
+
+    // Same themed popup as every other select in Settings.
+    &::picker(select) {
+      background: vars.$bg-surface;
+      border: 1px solid vars.$border-default;
+      border-radius: vars.$radius-md;
+      box-shadow: 0 8px 24px vars.$shadow-strong;
+      padding: 4px;
+      margin-top: 4px;
+      max-height: 320px;
+      overflow-y: auto;
+      scrollbar-width: thin;
+    }
+
+    // `inherit`, not the $text-muted the other selects give their chevron:
+    // those sit in bordered form controls, this one sits in a row of links
+    // whose lucide icons are all `stroke="currentColor"` and light up with the
+    // row. A fixed colour here left the chevron behind on hover, the one part
+    // of the control that did not react.
+    &::picker-icon {
+      color: inherit;
+      line-height: 1;
+    }
+
+    // Hover colour comes from `.help-link:hover`, shared with every link in
+    // the row. Only the open state is this control's own.
+    &:open { color: vars.$color-primary; }
+
+    option {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 10px;
+      border-radius: vars.$radius-sm;
+      font-size: vars.$font-title;
+      color: vars.$text-primary;
+      background: transparent;
+      cursor: pointer;
+
+      &:hover,
+      &:focus { background: vars.$bg-control; }
+
+      &::checkmark {
+        color: vars.$color-primary;
+        order: 1;
+        margin-left: auto;
+      }
+    }
+  }
+}
+
+.version-label {
+  margin-left: auto;
+  font-size: 12px;
+  font-weight: 400;
+  color: vars.$text-muted;
+}
+
+.config-section > .other-side-choice {
+  margin-bottom: vars.$space-3;
+}
+
+.noise-suppression-control {
+  margin-top: 12px;
+
+  .noise-suppression-header {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 6px;
+    font-size: vars.$font-body;
+    color: vars.$text-secondary;
+  }
+
+  .noise-suppression-label {
+    font-size: vars.$font-body;
+  }
+
+  .segmented-control {
+    display: flex;
+    border-radius: 6px;
+    overflow: hidden;
+    border: 1px solid var(--border-color, vars.$border-default);
+
+    .segmented-option {
+      @include vars.segmented-option;
+      flex: 1;
+    }
+  }
+}
+
+// Responsive
+@media (max-width: 768px) {
+  .language-pair-row {
+    grid-template-columns: 1fr;
+    gap: 12px;
+
+    .language-arrow {
+      justify-content: center;
+
+      .language-swap-btn {
+        width: 100%;
+      }
+    }
+  }
+}
+
+// ── Two-line setting rows (spec 2026-10-10 D4) ───────────────────────────
+.setting-row {
+  margin-top: 12px;
+  position: relative;
+
+  &__head {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 24px;
+  }
+  // The look of the labels around it: `.noise-suppression-label` above, the
+  // `.setting-item .setting-label` rows elsewhere — 13px, secondary colour.
+  &__label {
+    font-size: vars.$font-body;
+    color: vars.$text-secondary;
+  }
+  // A mark after the label ("Beta"): the model cards' chip line box, outlined
+  // in the primary colour so it reads as a state of the feature, not a value.
+  &__badge {
+    font-size: vars.$chip-font-size;
+    line-height: vars.$chip-line-height;
+    padding: vars.$chip-padding-y 6px;
+    border: 1px solid vars.$color-primary;
+    border-radius: vars.$radius-sm;
+    color: vars.$color-primary;
+    letter-spacing: 0.3px;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+  &__switch {
+    margin-left: auto;
+
+    .setting-row__accessory + & { margin-left: 0; }
+  }
+  // A small control just before the switch (`accessory`), at the right. Its
+  // basis is zero and it grows into the room the head has left, so it is what
+  // gives way when the head is full: the label wraps only once the accessory
+  // is down to its content's own minimum. (A plain `margin-left: auto` item
+  // shrinks in proportion with the label, which wrapped while a long window
+  // name still had room to give.)
+  &__accessory {
+    flex: 1 1 0;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+  }
+  // Beside an accessory the label wraps only where its words allow — CJK too,
+  // at a space or a zero-width space a catalog puts in — and, the last resort
+  // so the head never overflows, inside its longest word. The help icon keeps
+  // its size rather than being squeezed.
+  &__head:has(> .setting-row__accessory) {
+    .setting-row__label {
+      overflow-wrap: anywhere;
+      word-break: keep-all;
+    }
+    > .tooltip-trigger { flex: none; }
+  }
+  &__control {
+    margin-top: 6px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+
+    .select-dropdown { flex: 1; min-width: 0; }
+  }
+  &__inert {
+    display: contents;
+    border: 0;
+    padding: 0;
+    margin: 0;
+  }
+  // A read-only box the same height as a closed select.
+  &__field {
+    flex: 1;
+    min-width: 0;
+    padding: 6px 10px;
+    background: vars.$bg-control;
+    border: 1px solid vars.$border-default;
+    border-radius: vars.$radius-sm;
+    font-size: vars.$font-body;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+
+    .muted { color: vars.$text-secondary; }
+  }
+  // The voice list's play key (`.voice-row__btn`), squared to the select's height.
+  &__preview {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    background: transparent;
+    color: vars.$text-secondary;
+    border: 1px solid vars.$border-strong;
+    border-radius: vars.$radius-sm;
+    cursor: pointer;
+
+    &:hover:not(:disabled) { color: vars.$text-primary; border-color: vars.$text-secondary; }
+    &:disabled { cursor: not-allowed; }
+  }
+  &__slider {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+
+    input[type='range'] { flex: 1; min-width: 0; }
+    // The value beside a control reads muted, as `.setting-item .setting-label .setting-value` does.
+    .setting-value { color: vars.$text-muted; font-size: vars.$font-caption; white-space: nowrap; }
+  }
+  // Doubled with .setting-description: `.config-section .setting-description` sets display: block.
+  &__reason.setting-description {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+    margin-top: 8px;
+
+    svg { flex-shrink: 0; margin-top: 2px; }
+    span { flex: 1; min-width: 0; }
+  }
+  // The voice a spoken row reads in (`VoiceLine`): a caption whose name is a link to the voice settings.
+  &__voice {
+    margin-top: 6px;
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    font-size: vars.$font-caption;
+    color: vars.$text-muted;
+
+    // A summary that renders nothing leaves the link empty, and the line goes with it.
+    &:has(.setting-row__voice-link:empty) { display: none; }
+  }
+  // The in-settings deep-link look, as `.turn-detection-link` (that rule is scoped to `.settings-section`).
+  &__voice-link {
+    background: none;
+    border: none;
+    padding: 0;
+    font: inherit;
+    color: vars.$color-primary;
+    text-decoration: underline;
+    cursor: pointer;
+
+    &:hover { opacity: 0.8; }
+    &:focus-visible { @include vars.focus-ring; }
+  }
+
+  &--sub {
+    margin-left: 30px;
+
+    &::before {
+      content: '';
+      position: absolute;
+      left: -18px;
+      top: -4px;
+      width: 10px;
+      height: 16px;
+      border-left: 2px solid vars.$border-default;
+      border-bottom: 2px solid vars.$border-default;
+      border-bottom-left-radius: 3px;
+    }
+  }
+  // Dim the parts, not the row: opacity on the row would also dim the help
+  // icon, since a child's opacity multiplies with its parent's.
+  &--greyed {
+    .setting-row__label,
+    .setting-row__switch,
+    .setting-row__control {
+      opacity: 0.5;
+    }
+  }
+}
+
+// What Qwen's Screen context opens at the next Start, in its switch's own line (the `SettingRow` accessory;
+// option B, owner 2026-10-22): the control footer's chip (`.screen-context-chip`, ScreenContextChip.scss), cut for
+// the settings. The row is the container the chip's words answer to.
+.qwen-screen-context {
+  container: qwen-screen-context / inline-size;
+
+  // The toggle's own 8px top margin sat it 4px below the chip's centre; here label, chip and switch share one line.
+  .setting-row__switch { margin-top: 0; }
+  // The footer chip's 28px with or without the chip, so flipping the switch moves nothing below it.
+  .setting-row__head { min-height: 28px; }
+
+  // Two classes, so these outrank the footer chip's one whichever stylesheet loads last.
+  // The footer's chip never shrinks; here it gives way before the label wraps, down to the eye.
+  .qwen-screen-context__source {
+    flex-shrink: 1;
+    min-width: 0;
+
+    // A run locks the choice (the footer's chip is never disabled): dimmed, and its hover does nothing.
+    &:disabled {
+      @include vars.disabled-state;
+      background: vars.$bg-control;
+      border-color: vars.$border-default;
+    }
+  }
+  // Nothing held: the same chip, dashed, the eye and its words muted.
+  .qwen-screen-context__source--empty {
+    border-style: dashed;
+    color: vars.$text-muted;
+  }
+}
+// Choose… or At start beside the icon: one line, cut short when the chip is.
+.qwen-screen-context__caption {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+// Wayland: the system's chooser decides at Start — a timer and its words, not a button.
+.qwen-screen-context__at-start {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  font-size: vars.$font-caption;
+  color: vars.$text-muted;
+}
+.qwen-screen-context__timer { display: flex; }
+// Narrow (the 300px panel, a 262px row): every state is its icon alone, as in the basic layout's footer, so the
+// label keeps one line; the accessible name still says it in full, and the card still shows the window.
+@container qwen-screen-context (width < 360px) {
+  .screen-context-chip__name,
+  .qwen-screen-context__caption { display: none; }
+  .qwen-screen-context .qwen-screen-context__source { padding: 0 6px; }
+}
+
+// The face-to-face headphones hint under the two ear rows: a warning, as on the board.
+.speech-section .setting-description.ears-hint {
+  color: vars.$color-warning;
+  margin-top: 8px;
+}
+
+// The speech section's aids (providers and stages design, section 8): a caption over each group of rows, and the
+// sentence under the default playback device.
+.speech-section__caption {
+  margin: vars.$space-3 0 vars.$space-1;
+  font-size: vars.$font-caption;
+  font-weight: vars.$weight-medium;
+  color: vars.$text-muted;
+}
+.setting-row__aid {
+  margin: vars.$space-1 0 0;
+  font-size: vars.$font-caption;
+  color: vars.$text-muted;
+}
+

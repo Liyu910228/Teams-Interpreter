@@ -1,0 +1,19 @@
+{
+  "name": "teams-cantonese-interpreter",
+  "version": "0.6.0",
+  "description": "Two-way Mandarin to Cantonese or English interpretation and bilingual captions for Microsoft Teams",
+  "private": true,
+  "scripts": {
+    "build": "vite build",
+    "dev": "vite build --watch --mode development",
+    "lint": "eslint ."
+  },
+  "dependencies": {
+    "posthog-js-lite": "^4.1.0"
+  },
+  "devDependencies": {
+    "eslint": "^8.50.0",
+    "eslint-plugin-react": "^7.33.2",
+    "vite-plugin-static-copy": "^3.0.0"
+  }
+}

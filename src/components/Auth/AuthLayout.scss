@@ -1,0 +1,107 @@
+@use '../../styles/tokens' as tk;
+@use '../Settings/shared/variables' as vars;
+
+// The overlay itself: fixed over the app, never in place of it. The scrim is
+// translucent on purpose — seeing the provider you were configuring behind the
+// form is most of the reason authentication stopped being a route. The form
+// card carries its own solid background (.sign-in-form and friends), so the
+// text underneath never shows through the part you read.
+// FloatingOverlay supplies position:fixed, inset:0 and the scroll lock; this
+// adds the look and the centring.
+.auth-overlay-scrim {
+  z-index: 2000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: vars.$scrim;
+  overflow-y: auto;
+}
+
+// The dialog itself, inside the scrim.
+.auth-overlay {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.auth-layout {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  padding: 2rem;
+
+  .auth-container {
+    width: 100%;
+    max-width: 500px;
+    position: relative;
+
+    .auth-close-button {
+      position: absolute;
+      top: 0;
+      right: 0;
+      width: 36px;
+      height: 36px;
+      padding: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+
+      // Rectangle design
+      border-radius: 6px;
+
+      // Border styling
+      border: 1.5px solid vars.$border-default;
+      background: vars.$bg-base;
+
+      // Icon color
+      color: vars.$text-tertiary;
+
+      // Smooth transition
+      transition: all 0.2s ease;
+
+      &:hover {
+        // Theme color fill
+        border-color: tk.$color-primary;
+        background: tk.$color-primary-fill;
+        color: tk.$color-on-primary;
+
+        // Shadow effect
+        box-shadow: 0 2px 8px color-mix(in srgb, tk.$color-primary 30%, transparent);
+      }
+
+      &:active {
+        transform: scale(0.95);
+      }
+
+      &:focus-visible {
+        outline: 2px solid tk.$color-primary;
+        outline-offset: 2px;
+      }
+    }
+
+    .auth-content {
+      display: flex;
+      justify-content: center;
+      padding-top: 1rem;
+    }
+  }
+}
+
+// Four router Links became buttons when authentication stopped being a route.
+// Without the reset they render as grey boxes mid-sentence.
+.auth-inline-link,
+.forgot-password-link {
+  background: none;
+  border: none;
+  padding: 0;
+  font: inherit;
+  color: tk.$color-primary;
+  cursor: pointer;
+  text-decoration: underline;
+
+  &:hover { opacity: 0.8; }
+  &:focus-visible { outline: 2px solid tk.$color-primary; outline-offset: 2px; }
+}

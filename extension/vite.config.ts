@@ -1,0 +1,184 @@
+import { defineConfig, loadEnv, type Plugin } from 'vite'
+import react from '@vitejs/plugin-react'
+import { viteStaticCopy } from 'vite-plugin-static-copy'
+import path from 'path'
+import fs from 'fs'
+import pkg from '../package.json' with { type: 'json' }
+import { dropDuplicateOrtWasm } from '../vite.drop-duplicate-ort-wasm'
+import { reactGrabDev } from '../vite.react-grab'
+import { workerManualChunks } from '../vite.worker-chunks'
+import { serializePlatformsForVanilla } from './platforms'
+
+/**
+ * Emits `platforms.generated.js` into the build output root (next to the
+ * copied background.js / content.js) so the vanilla scripts consume a single
+ * generated platform table derived from extension/platforms.ts. background.js
+ * imports it as a module (module SW), and content.js reads the global it sets
+ * as a same-world content-script loaded ahead of content.js.
+ */
+function emitGeneratedPlatforms(): Plugin {
+  return {
+    name: 'sokuji-emit-platforms',
+    generateBundle() {
+      this.emitFile({
+        type: 'asset',
+        fileName: 'platforms.generated.js',
+        source: serializePlatformsForVanilla(),
+      })
+    },
+  }
+}
+
+export default defineConfig(({ mode }) => {
+  // Load root .env so production builds pick up feature flags
+  const rootEnvPath = path.resolve(__dirname, '../.env')
+  const rootEnv: Record<string, string> = {}
+  if (fs.existsSync(rootEnvPath)) {
+    for (const line of fs.readFileSync(rootEnvPath, 'utf-8').split('\n')) {
+      const trimmed = line.trim()
+      if (!trimmed || trimmed.startsWith('#')) continue
+      const eqIndex = trimmed.indexOf('=')
+      if (eqIndex === -1) continue
+      const key = trimmed.slice(0, eqIndex)
+      const value = trimmed.slice(eqIndex + 1)
+      rootEnv[key] = value
+    }
+  }
+
+  const isDevMode = mode === 'development'
+
+  // Resolve env values with fallbacks (matching webpack config behavior)
+  const envVal = (key: string, fallback: string, devOverride?: string) => {
+    if (isDevMode && devOverride !== undefined) return devOverride
+    return rootEnv[key] || process.env[key] || fallback
+  }
+
+  return {
+    plugins: [
+      react(),
+      // Development builds only: React Grab on each React page, for UI bug reports (task #83).
+      reactGrabDev('../src/dev/reactGrab.ts'),
+      dropDuplicateOrtWasm(),
+      emitGeneratedPlatforms(),
+      viteStaticCopy({
+        targets: [
+          // Content scripts and background (vanilla JS, no bundling needed)
+          { src: 'background/background.js', dest: '.' },
+          // Its generic upgrade header rules, which it imports as a module.
+          { src: 'background/wsHeaderRule.js', dest: '.' },
+          { src: 'content/content.js', dest: '.' },
+          { src: 'content/zoom-content.js', dest: '.' },
+          { src: 'content/subtitle-overlay-content.js', dest: '.' },
+          { src: 'content/site-plugins.js', dest: 'content' },
+          { src: 'content/virtual-microphone.js', dest: 'content' },
+          { src: 'content/device-emulator.iife.js', dest: 'content' },
+          // Manifest, icons, locales
+          { src: 'manifest.json', dest: '.' },
+          { src: '_locales', dest: '.' },
+          { src: 'icons', dest: '.' },
+          // Worklets
+          {
+            src: '../src/services/worklets/audio-recorder-worklet-processor.js',
+            dest: 'worklets',
+          },
+          {
+            src: '../src/lib/audio/worklets/pcm-tap-processor.js',
+            dest: 'worklets',
+          },
+          // Permission page
+          { src: 'permission.html', dest: '.' },
+          { src: 'requestPermission.js', dest: '.' },
+          // Popup styles
+          { src: 'popup.css', dest: '.' },
+          // The first-paint scheme script fullpage.html loads before its stylesheets
+          { src: '../public/theme-boot.js', dest: '.' },
+          // This Teams-focused build ships only the BYOK cloud path, so the
+          // upstream offline model runtimes are intentionally not copied.
+          // Dev-only assets
+          ...(isDevMode
+            ? [{ src: '../public/assets/test-tone.mp3', dest: 'assets' }]
+            : []),
+        ],
+      }),
+    ],
+    root: __dirname,
+    base: './',
+    build: {
+      outDir: 'dist',
+      emptyOutDir: true,
+      sourcemap: isDevMode ? 'inline' as const : false,
+      minify: !isDevMode ? 'esbuild' as const : false,
+      rollupOptions: {
+        input: {
+          fullpage: path.resolve(__dirname, 'fullpage.html'),
+          popup: path.resolve(__dirname, 'popup.html'),
+          models: path.resolve(__dirname, 'models.html'),
+          'subtitle-overlay': path.resolve(__dirname, 'subtitle-overlay.html'),
+        },
+        output: {
+          // Stable filenames for manifest.json references
+          entryFileNames: '[name].js',
+          chunkFileNames: 'assets/[name]-[hash].js',
+          assetFileNames: 'assets/[name]-[hash][extname]',
+        },
+      },
+    },
+    worker: {
+      format: 'es',
+      rollupOptions: {
+        output: { manualChunks: workerManualChunks },
+      },
+    },
+    resolve: {
+      extensions: ['.js', '.jsx', '.ts', '.tsx'],
+      alias: {
+        '@src': path.resolve(__dirname, '../src'),
+        '@components': path.resolve(__dirname, '../src/components'),
+        '@contexts': path.resolve(__dirname, '../src/contexts'),
+        '@lib': path.resolve(__dirname, '../src/lib'),
+        '@utils': path.resolve(__dirname, '../src/utils'),
+      },
+      dedupe: ['react', 'react-dom'],
+    },
+    define: {
+      'process.env.NODE_ENV': JSON.stringify(mode),
+      'process.env.POSTHOG_KEY': JSON.stringify(envVal('POSTHOG_KEY', '')),
+      'process.env.POSTHOG_HOST': JSON.stringify(
+        envVal('POSTHOG_HOST', 'https://us.i.posthog.com')
+      ),
+      'import.meta.env.MODE': JSON.stringify(mode),
+      'import.meta.env.VITE_BACKEND_URL': JSON.stringify(
+        envVal('VITE_BACKEND_URL', '')
+      ),
+      // Every gate is forwarded explicitly, like every key above: Vite's
+      // automatic loading reads the EXTENSION directory, so a flag documented
+      // in the root .env reaches this build only by appearing in this list.
+      // Omitted, the gate reads false in extension builds no matter how it is
+      // configured — which makes the switch unturnable-on.
+      // `featureGateForwarding.consistency.test.ts` fails when one is missing.
+      'import.meta.env.VITE_ENABLE_KIZUNA_AI': JSON.stringify(
+        envVal('VITE_ENABLE_KIZUNA_AI', 'false', 'true')
+      ),
+      // The flagged providers a release offers (D19), one comma-separated
+      // list. Dev builds offer every flagged provider in code, so there is no
+      // dev override here.
+      'import.meta.env.VITE_ENABLED_PROVIDERS': JSON.stringify(
+        envVal('VITE_ENABLED_PROVIDERS', '')
+      ),
+      'import.meta.env.VITE_POSTHOG_KEY': JSON.stringify(
+        envVal('POSTHOG_KEY', '')
+      ),
+      'import.meta.env.VITE_POSTHOG_HOST': JSON.stringify(
+        envVal('POSTHOG_HOST', 'https://us.i.posthog.com')
+      ),
+      'import.meta.env.DEV': JSON.stringify(isDevMode),
+      global: 'globalThis',
+      __APP_VERSION__: JSON.stringify(pkg.version),
+    },
+    css: {
+      preprocessorOptions: {
+        scss: {},
+      },
+    },
+  }
+})

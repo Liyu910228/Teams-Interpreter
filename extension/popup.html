@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title data-i18n="popupTitle">Teams Cantonese Interpreter</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <div class="popup-container">
+    <div class="header">
+      <img src="icons/icon48.png" alt="Teams Cantonese Interpreter" class="logo">
+      <h1>Teams 粤语声译</h1>
+    </div>
+    
+    <div class="content" id="content">
+      <!-- Content will be dynamically populated by popup.js -->
+    </div>
+    
+    <div class="footer">
+      <a href="models.html" target="_blank" rel="noopener">自定义模型、地址和 Key</a>
+      <button id="openSidePanel" class="primary-button" style="display: none;" data-i18n="openSokuji">
+        Open Sokuji
+      </button>
+    </div>
+  </div>
+  
+  <script type="module" src="./popup.js"></script>
+</body>
+</html>

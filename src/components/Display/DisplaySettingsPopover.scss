@@ -1,0 +1,156 @@
+@use '../../styles/tokens' as tk;
+@use '../Settings/shared/variables' as vars;
+
+.display-settings-popover {
+  background: vars.$bg-base;
+  color: vars.$text-primary;
+  border: 1px solid vars.$border-subtle;
+  border-radius: 8px;
+  padding: 16px;
+
+  // 314, not 280, because box-sizing below is now border-box: this rule read
+  // as "280 of content" under the browser default and the popover has always
+  // rendered 280 + 32 padding + 2 border wide. Keeping the rendered width
+  // identical matters — at 280 total the swatch rows rewrap and strand a
+  // single chip on a line of its own.
+  width: 314px;
+  box-shadow: 0 8px 24px vars.$shadow-strong;
+
+  // Expanding a color picker adds ~190px, which can outgrow the surface this
+  // floats over. Scroll rather than let it clip the controls off the bottom
+  // where they cannot be reached at all.
+  //
+  // box-sizing is explicit because the cap depends on it: nothing in the
+  // subtitle overlay sets a global reset, and under the browser default
+  // (content-box) a cap of N lets the border box reach N+34. That silently
+  // changes how much is visible, and a `calc(100vh - N)` form would ratchet
+  // the ChildWindowPopover window smaller on every open (measured: 16px per
+  // open, unbounded) the moment a reset ever landed.
+  //
+  // --popover-max-height lets a host that owns the surface take the clipping
+  // over. ChildWindowPopover sets it to `none` and clips at its own scroll
+  // port instead: a ResizeObserver only reports border-box changes, so if this
+  // element capped itself the host would never learn the content had grown.
+  // Hosts that don't set it get the viewport.
+  box-sizing: border-box;
+  max-height: var(--popover-max-height, 100vh);
+  overflow-y: auto;
+
+  // The Focus view's rows: laid out as the popover's own, the last one spaced from a readings row after them.
+  .focus-colour-rows {
+    display: contents;
+
+    &:not(:last-child) > .field:last-child {
+      margin-bottom: 12px;
+    }
+  }
+
+  .field {
+    margin-bottom: 12px;
+
+    // The padding alone spaces the last row from the edge, as it does the
+    // first; with its margin added the gap below was 28px against 16px above.
+    &:last-child {
+      margin-bottom: 0;
+    }
+
+    label {
+      display: block;
+      font-size: 12px;
+      margin-bottom: 6px;
+      color: vars.$text-tertiary;
+    }
+
+    // The settings' sliders' colour (2026-11-15); the size, the length and the value's place stay this bar's own.
+    input[type="range"] {
+      width: 100%;
+      accent-color: vars.$color-primary;
+    }
+
+    .palette {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+
+      .swatch {
+        width: 20px;
+        height: 20px;
+        border-radius: 50%;
+        border: 2px solid transparent;
+        cursor: pointer;
+        padding: 0;
+        position: relative;
+        // A hairline in the overlay ink (white in dark, black in light), so a
+        // chip the colour of the popover behind it — black on the dark one,
+        // the cream and white presets on the light one — still has an edge.
+        // Drawn inside the chip's own edge: no change to the row's layout, and
+        // the 2px selected ring stays inside it.
+        outline: 1px solid color-mix(in srgb, vars.$overlay-fg 20%, transparent);
+        outline-offset: -1px;
+
+        // Keyboard focus indicator. Reuses the green "selected" colour and
+        // sits outside the chip so it doesn't compete with the selected
+        // border. :focus-visible (not :focus) so mouse-clicks don't show it.
+        &:focus-visible {
+          outline: 2px solid tk.$color-primary;
+          outline-offset: 2px;
+        }
+
+        &.selected {
+          border-color: tk.$color-primary;
+        }
+
+        // The conversation's "Follow theme" chip: split between the two
+        // schemes' colours for its row (set inline as `--follow-dark` and
+        // `--follow-light`), so it reads as "follows the theme" and never as
+        // a twin of the preset beside it.
+        &.follow {
+          background: linear-gradient(135deg, var(--follow-dark) 0 50%, var(--follow-light) 50% 100%);
+        }
+
+        // Custom-color chip: a disclosure button for the inline ColorPicker.
+        // The chip's background reflects the current chosen color so it
+        // doubles as a "current value" indicator. The Plus icon is rendered
+        // in white with a thin dark outline so it stays legible regardless
+        // of the chip background.
+        &.custom {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          color: vars.$white;
+          filter: drop-shadow(0 0 1px color-mix(in srgb, vars.$overlay-bg 90%, transparent));
+        }
+      }
+    }
+  }
+
+  .readings-download {
+    margin-top: 6px;
+    display: grid;
+    gap: 4px;
+
+    &__bar {
+      height: 3px;
+      background: vars.$border-subtle;
+      border-radius: 2px;
+      overflow: hidden;
+
+      i {
+        display: block;
+        height: 100%;
+        background: tk.$color-primary;
+      }
+    }
+
+    &__text {
+      font-size: 11px;
+      color: vars.$text-source;
+      font-variant-numeric: tabular-nums;
+    }
+
+    &--failed {
+      grid-template-columns: 1fr auto;
+      align-items: center;
+    }
+  }
+}

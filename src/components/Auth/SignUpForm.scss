@@ -1,0 +1,140 @@
+@use '../../styles/tokens' as tk;
+@use '../Settings/shared/variables' as vars;
+
+.sign-up-form {
+  width: 100%;
+  max-width: 400px;
+  padding: 2rem;
+  background: vars.$bg-base;
+  border-radius: 8px;
+  border: 1px solid vars.$border-subtle;
+
+  h2 {
+    margin: 0 0 1.5rem 0;
+    font-size: 1.5rem;
+    text-align: center;
+    color: vars.$text-primary;
+  }
+
+  .error-message {
+    padding: 0.75rem;
+    margin-bottom: 1rem;
+    background: color-mix(in srgb, tk.$color-error 10%, transparent);
+    border: 1px solid color-mix(in srgb, tk.$color-error 30%, transparent);
+    border-radius: 4px;
+    color: tk.$color-error;
+    font-size: 0.875rem;
+  }
+
+  form {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+
+    .form-group {
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+
+      label {
+        font-size: 0.875rem;
+        font-weight: 500;
+        color: vars.$text-secondary;
+      }
+
+      input {
+        padding: 0.75rem;
+        background: vars.$bg-control;
+        border: 1px solid vars.$border-default;
+        border-radius: 4px;
+        color: vars.$text-primary;
+        font-size: 14px;
+        transition: border-color 0.2s;
+
+        &:focus {
+          outline: none;
+          border-color: tk.$color-primary;
+        }
+
+        &:disabled {
+          opacity: 0.5;
+          cursor: not-allowed;
+        }
+
+        &::placeholder {
+          color: vars.$text-dim;
+        }
+      }
+
+      .hint {
+        font-size: 0.75rem;
+        color: vars.$text-muted;
+      }
+    }
+
+    .submit-button {
+      padding: 0.75rem;
+      margin-top: 0.5rem;
+      background: tk.$color-primary-fill;
+      border: none;
+      border-radius: 4px;
+      color: tk.$color-on-primary;
+      font-size: 1rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 0.2s;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 44px;
+
+      &:hover:not(:disabled) {
+        background: tk.$color-primary-fill-hover;
+      }
+
+      &:disabled {
+        opacity: 0.7;
+        cursor: not-allowed;
+      }
+
+      .loading-spinner {
+        width: 20px;
+        height: 20px;
+        border: 2px solid tk.$color-on-primary;
+        border-top-color: transparent;
+        border-radius: 50%;
+        animation: spin 0.6s linear infinite;
+      }
+    }
+  }
+
+  .form-footer {
+    margin-top: 1.5rem;
+    text-align: center;
+
+    p {
+      margin: 0;
+      font-size: 0.875rem;
+      color: vars.$text-secondary;
+
+      a {
+        color: tk.$color-primary;
+        text-decoration: none;
+        font-weight: 500;
+
+        &:hover {
+          text-decoration: underline;
+        }
+      }
+    }
+  }
+}
+
+@keyframes spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}

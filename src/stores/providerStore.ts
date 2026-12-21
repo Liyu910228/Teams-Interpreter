@@ -1,0 +1,495 @@
+/**
+ * One store for every provider in the new registry: its settings, its
+ * credentials, loaded and saved generically from its definition (spec:
+ * "Settings belong to the provider", "Credentials are not settings",
+ * "Languages are two functions"). Values persist under today's
+ * `settings.<key>.<field>` keys; the language pair persists once, for every
+ * provider, under `settings.common.sourceLanguage/targetLanguage`.
+ */
+import { create } from 'zustand';
+import type { LegName } from '../lib/conversation/types';
+import type { RunStage } from '../lib/lineup/types';
+import { describeCause, reportError } from '../lib/diagnostics/report';
+import { isMissing, readCredentials } from '../lib/provider/credentials';
+import { normalizePair } from '../lib/provider/languages';
+import type { AnyProvider, CredentialValues, Readiness } from '../lib/provider/types';
+import type { AuthContext, LanguagePair, ModelOption } from '../lib/run/types';
+import { capabilitiesAlone } from '../lib/plan/wholeUnit';
+import { languageContext, type Speaking, type SpeechInputs } from '../lib/session/shape';
+import { namingProvider } from '../lib/session/codes';
+import { persistSetting } from '../services/persistSetting';
+import { ServiceFactory } from '../services/ServiceFactory';
+import { localModels } from './localModels';
+import { nativeModels } from './nativeModels';
+
+/** One provider's saved state. */
+export interface ProviderEntry {
+  /** The provider's `S`; generic code never looks inside. */
+  settings: unknown;
+  /** Every key in `credentials.keys`; '' where nothing is saved. */
+  credentials: CredentialValues;
+  /** The pair the surfaces show and a run starts: the global intent, within what this provider offers in the store's language context. */
+  pair: LanguagePair;
+}
+
+export type { Readiness } from '../lib/provider/types';
+
+export const UNKNOWN: Readiness = { state: 'unknown' };
+
+export const NO_MODELS: readonly ModelOption[] = Object.freeze([]);
+
+/** What a readiness check reads: the live entry's by default, or a run's frozen shape. */
+export interface ReadinessInputs {
+  settings: unknown;
+  credentials: Readonly<Record<string, string>>;
+  pair: LanguagePair;
+  /** The legs a run would open, speaker first. */
+  legs: readonly LegName[];
+  /** The stages the provider serves in the plan, when another provider serves the rest (`CheckContext.stages`). Absent: all it can serve. */
+  stages?: readonly RunStage[];
+}
+
+export interface ProviderStore {
+  /** Loaded providers, by id; a provider is absent until `load` resolves. */
+  entries: Readonly<Record<string, ProviderEntry>>;
+  /** One readiness per provider, by id; absent means unknown. */
+  readiness: Readonly<Record<string, Readiness>>;
+  /** The models the latest ready answer found, per provider (F2; choice 3): kept while a re-check runs and through a check that threw, so a model list does not empty on every edit or while offline; emptied when the provider said no or the credentials are missing. */
+  models: Readonly<Record<string, readonly ModelOption[]>>;
+  /** The pair the user picked, for every provider: undefined until storage is read, null when nothing was ever picked. Only `setPair` changes it. */
+  intent: LanguagePair | null | undefined;
+  load(p: AnyProvider): Promise<void>;
+  updateSettings(p: AnyProvider, patch: Readonly<Record<string, unknown>>): void;
+  setCredential(p: AnyProvider, key: string, value: string): void;
+  setPair(p: AnyProvider, pair: LanguagePair): void;
+  /**
+   * Writes again every value whose last write did not land, then waits for
+   * every write started so far, those included. True when nothing it answers
+   * for is left unsaved. With `p`, only `p`'s own settings are written again
+   * and answered for, and so are the global pair keys (every provider reads
+   * them); with `fields` too, only those of `p`'s fields (`PAIR_FIELDS` for
+   * its pair, which are the global pair keys). A value this caller did not
+   * write is not its to fail on.
+   */
+  flush(p?: AnyProvider, fields?: readonly string[]): Promise<boolean>;
+  /**
+   * Runs the provider's `check` on the live entry (with the store's `legs`),
+   * or on a run's shape (`from`), and records the answer. A run's check
+   * returns its own answer even when a newer check began meanwhile; that one
+   * only keeps it out of the store. A check its `signal` cancelled answers
+   * unknown and reports nothing.
+   */
+  refreshReadiness(p: AnyProvider, auth: AuthContext, from?: ReadinessInputs, signal?: AbortSignal): Promise<Readiness>;
+  /**
+   * The pair a provider's check is asked about: the transcriber's when another provider transcribes in the plan,
+   * otherwise its own entry's. Undefined while it is not loaded. What a surface resolves against to agree with the check.
+   */
+  checkedPair(id: string): LanguagePair | undefined;
+  /** Forgets `p`'s readiness — a sign-in flip, for a managed provider: it is unknown, and a check still in flight no longer counts. The last ready answer, kept with its inputs, stays: a check for exactly those inputs is served from it. */
+  forgetReadiness(p: Pick<AnyProvider, 'id'>): void;
+  /** The legs a start would open now, speaker first (appShape's `watchLegsFromStores` keeps them); the speaker alone until then. */
+  legs: readonly LegName[];
+  /** Other legs change what a check that reads them answers (`checkReadsDirection`): that provider's readiness is forgotten, and each pair derived again from the intent for the new language context. The same legs change nothing. */
+  setLegs(legs: readonly LegName[]): void;
+  /** Whether a run would speak besides its legs (appShape's `watchSpeechFromStores` keeps it): with the legs, each provider's language context (Stage 2 Volcengine AST2, choice 1). Nothing speaks until it is kept. */
+  speech: SpeechInputs;
+  /** Every loaded entry's pair is derived again from the intent, nothing written; a provider whose pair moved forgets its readiness when its check reads the pair. The same inputs change nothing. */
+  setSpeech(inputs: SpeechInputs): void;
+  /**
+   * Whether each provider of the plan a start would run speaks, by id (appShape's `watchSpeechFromStores` keeps
+   * them): the speech unit's rules for the provider that serves the speech stage, never for a provider another
+   * one's voice reads. A provider's language context is whether that provider would speak, so one that only
+   * transcribes and translates shows its text offer. A provider that is absent answers with its own rules.
+   */
+  speakers: Readonly<Record<string, Speaking>>;
+  /** Every loaded entry's pair is derived again for the new speakers, nothing written. The same rules change nothing. */
+  setSpeakers(speakers: Readonly<Record<string, Speaking>>): void;
+  /**
+   * The stages each provider serves in the plan a start would run, by id, for the providers that serve only a
+   * part of it (the readiness driver keeps them); a provider that is absent serves every stage it can. A live
+   * check is told them, and a kept answer is keyed on them.
+   */
+  stages: Readonly<Record<string, readonly RunStage[]>>;
+  /** A provider whose stages changed forgets its readiness, as after an edit: a check that reads them answered about the others. The same stages change nothing. */
+  setStages(stages: Readonly<Record<string, readonly RunStage[]>>): void;
+}
+
+const SOURCE = 'sourceLanguage';
+const TARGET = 'targetLanguage';
+/** The pair persists once, for every provider (spec "Unified language codes" §5). */
+const PAIR_KEYS = { source: 'settings.common.sourceLanguage', target: 'settings.common.targetLanguage' } as const;
+/** The fields a pair is stored under, for a caller that flushes what it wrote: `flush(p, PAIR_FIELDS)` answers for the global keys. */
+export const PAIR_FIELDS = [SOURCE, TARGET] as const;
+
+function storageKey(p: AnyProvider, field: string): string {
+  return `settings.${p.settings.key}.${field}`;
+}
+
+/** Where a credential is written: the shared place when the provider keeps it with others (`storedAt`), else under its own prefix. */
+function credentialKey(p: AnyProvider, key: string): string {
+  return p.credentials.storedAt ? `settings.${p.credentials.storedAt.key}.${key}` : storageKey(p, key);
+}
+
+/** Every place a credential may be read from, first non-empty wins. */
+function credentialReadKeys(p: AnyProvider, key: string): string[] {
+  const at = p.credentials.storedAt;
+  return at ? [credentialKey(p, key), ...at.fallbacks.map((f) => `settings.${f}.${key}`)] : [storageKey(p, key)];
+}
+
+/** A legacy key: a field under the provider's prefix, or — starting with `settings.` — a whole storage key, a global the provider now owns a copy of (Stage 2 Gemini, choice 1). */
+function legacyStorageKey(p: AnyProvider, key: string): string {
+  return key.startsWith('settings.') ? key : storageKey(p, key);
+}
+
+/** The latest check per provider: a check that finishes after a newer one began, or after its inputs changed, stays out of the store (a run's own check still gets its answer back). */
+const checkSeq = new Map<string, number>();
+/** The last answer per network provider, with the inputs it answered. */
+const lastAnswer = new Map<string, { inputs: string; readiness: Readiness }>();
+/** The definition each entry was loaded from: what a language context change derives its pair with. */
+const loadedProviders = new Map<string, AnyProvider>();
+
+/** The definition an entry was loaded from, for code that cannot import the registry (a cycle). */
+export function loadedProvider(id: string): AnyProvider | undefined {
+  return loadedProviders.get(id);
+}
+
+export const useProviderStore = create<ProviderStore>()((set, get) => {
+  /** Writing to a provider before `load` resolves is a bug in the caller. */
+  const loaded = (p: AnyProvider): ProviderEntry => {
+    const entry = get().entries[p.id];
+    if (!entry) throw new Error(`Provider "${p.id}" is not loaded`);
+    return entry;
+  };
+  const put = (p: AnyProvider, entry: ProviderEntry) => set((st) => ({ entries: { ...st.entries, [p.id]: entry } }));
+  /** Writes in flight, and the last value per key whose write did not land (a later write of the key replaces it). */
+  const writing = new Set<Promise<boolean>>();
+  const unsaved = new Map<string, unknown>();
+  const latest = new Map<string, number>();
+  let writes = 0;
+  /** Every write this store makes goes through here, so `flush` can wait for it. */
+  const write = (key: string, value: unknown): void => {
+    const mine = ++writes;
+    latest.set(key, mine);
+    unsaved.delete(key);
+    // persistSetting never rejects; it reports a failure itself.
+    const done = persistSetting(key, value).then((ok) => {
+      if (!ok && latest.get(key) === mine) unsaved.set(key, value);
+      return ok;
+    });
+    writing.add(done);
+    void done.then(() => { writing.delete(done); });
+  };
+  const persistPair = (before: LanguagePair | null | undefined, after: LanguagePair) => {
+    if (after.source !== before?.source) write(PAIR_KEYS.source, after.source);
+    if (after.target !== before?.target) write(PAIR_KEYS.target, after.target);
+  };
+  const setReadiness = (p: Pick<AnyProvider, 'id'>, readiness: Readiness): Readiness => {
+    set((st) => ({ readiness: { ...st.readiness, [p.id]: readiness } }));
+    return readiness;
+  };
+  /** Starts a new check generation for `p`; whatever check is still running no longer counts. */
+  const supersede = (p: Pick<AnyProvider, 'id'>): number => {
+    const seq = (checkSeq.get(p.id) ?? 0) + 1;
+    checkSeq.set(p.id, seq);
+    return seq;
+  };
+  /** What `check` answered no longer describes these settings or credentials. */
+  const forgetReadiness = (p: Pick<AnyProvider, 'id'>) => {
+    supersede(p);
+    setReadiness(p, UNKNOWN);
+  };
+  /** A pair or legs change outdates only the answer of a check that reads them (`checkReadsDirection`): a network one validates the credentials alone. */
+  const readsDirection = (p: Pick<AnyProvider, 'checkReadsDirection'> | undefined) => p?.checkReadsDirection === true;
+  /** What a provider shows: the intent, else its initial; within its offer for the store's context. Nothing is written. */
+  const derive = (p: AnyProvider, settings: unknown): LanguagePair => {
+    const intent = get().intent;
+    const initial = p.languages.initial?.(settings) ?? {};
+    return normalizePair(p, settings, { source: intent?.source || initial.source, target: intent?.target || initial.target }, languageContext(get().speakers[p.id] ?? capabilitiesAlone(p, 'speech'), get().legs, get().speech));
+  };
+  /**
+   * The pair a provider is checked for when another provider transcribes in the plan (its stages are told, and
+   * transcription is not among them): the transcription provider's pair, which is the one Start runs, not the nearest
+   * its own lists offer. That is the transcriber's own entry's pair, where it is known and loaded (the pick held to
+   * what the transcriber offers), and otherwise the pair as picked. Undefined for a provider that transcribes, or
+   * serves everything, or while no pair is picked.
+   */
+  const heardElsewhere = (id: string): LanguagePair | undefined => {
+    const served = get().stages[id];
+    const intent = get().intent;
+    if (!served || served.includes('transcription') || !intent?.source || !intent.target) return undefined;
+    const transcriber = Object.entries(get().stages).find(([other, stages]) => other !== id && stages.includes('transcription'))?.[0];
+    const heard = transcriber === undefined ? undefined : get().entries[transcriber]?.pair;
+    return heard?.source && heard.target ? heard : intent;
+  };
+  /** The intent or the context moved: every loaded entry's pair derived again, nothing written. */
+  const rederive = () => {
+    for (const [id, entry] of Object.entries(get().entries)) {
+      const p = loadedProviders.get(id);
+      if (!p) continue;
+      const pair = derive(p, entry.settings);
+      if (pair.source === entry.pair.source && pair.target === entry.pair.target) continue;
+      put(p, { settings: entry.settings, credentials: entry.credentials, pair });
+      // A check that reads the pair answered about the other one.
+      if (readsDirection(p)) forgetReadiness(p);
+      // So did the check of a provider that is checked for this one's pair, because this one transcribes.
+      if (get().stages[id]?.includes('transcription')) {
+        for (const other of Object.keys(get().stages)) {
+          const q = loadedProviders.get(other);
+          if (q && other !== id && heardElsewhere(other) && readsDirection(q)) forgetReadiness(q);
+        }
+      }
+    }
+  };
+
+  return {
+    entries: {},
+    intent: undefined,
+    readiness: {},
+    models: {},
+    legs: ['speaker'],
+
+    setLegs(legs) {
+      const now = get().legs;
+      if (legs.length === now.length && legs.every((leg, i) => leg === now[i])) return;
+      set({ legs });
+      // Other legs change only what a check that reads them answers.
+      for (const id of Object.keys(get().entries)) if (readsDirection(loadedProviders.get(id))) forgetReadiness({ id });
+      rederive();
+    },
+    stages: {},
+    setStages(stages) {
+      const now = get();
+      const key = (list: readonly RunStage[] | undefined) => (list ?? []).join(',');
+      const changed = [...new Set([...Object.keys(now.stages), ...Object.keys(stages)])]
+        .filter((id) => key(now.stages[id]) !== key(stages[id]));
+      if (changed.length === 0) return;
+      set({ stages });
+      for (const id of changed) forgetReadiness({ id });
+    },
+    speech: { textOnly: false, participantSpeech: false },
+    setSpeech(inputs) {
+      const now = get().speech;
+      if (now.textOnly === inputs.textOnly && now.participantSpeech === inputs.participantSpeech) return;
+      set({ speech: { textOnly: inputs.textOnly, participantSpeech: inputs.participantSpeech } });
+      rederive();
+    },
+
+    speakers: {},
+    setSpeakers(speakers) {
+      const now = get().speakers;
+      const key = (rule: Speaking | undefined) => (rule ? `${rule.speech}|${rule.participantSpeech !== false}` : '');
+      const ids = [...new Set([...Object.keys(now), ...Object.keys(speakers)])];
+      if (ids.every((id) => key(now[id]) === key(speakers[id]))) return;
+      set({ speakers });
+      rederive();
+    },
+
+    async load(p) {
+      const service = ServiceFactory.getSettingsService();
+      const defaults = p.settings.defaults as Record<string, unknown>;
+      const fields = Object.keys(defaults);
+      const legacyKeys = p.settings.legacyKeys ?? [];
+      // Every value is read with a default of its own type: getSetting returns
+      // a stored string untouched only when the default is a string, and
+      // JSON-parses it otherwise — a key "123456" would come back a number.
+      const [values, secrets, legacyValues, source, target] = await Promise.all([
+        Promise.all(fields.map((f) => service.getSetting<unknown>(storageKey(p, f), defaults[f]))),
+        Promise.all(p.credentials.keys.map(async (k) => {
+          if (!p.credentials.storedAt) return service.getSetting(storageKey(p, k), '');
+          // The shared key once stored, even cleared, is the answer; the old per-provider keys are read only
+          // while it was never stored (a user who filled only OpenAI Live's key before keeps it).
+          // Read without a string default (to tell "never stored" apart), so a key that parses as JSON comes back
+          // as a number or a boolean: turned back into the text that was stored.
+          const shared = await service.getSetting<unknown>(credentialKey(p, k), undefined);
+          if (shared !== undefined) return typeof shared === 'string' ? shared : String(shared);
+          for (const key of credentialReadKeys(p, k).slice(1)) {
+            const value = await service.getSetting(key, '');
+            if (value) return value;
+          }
+          return '';
+        })),
+        // No default: `undefined` tells "never stored" from "stored as the default" (F5).
+        Promise.all(legacyKeys.map((k) => service.getSetting<unknown>(legacyStorageKey(p, k), undefined))),
+        service.getSetting(PAIR_KEYS.source, ''),
+        service.getSetting(PAIR_KEYS.target, ''),
+      ]);
+      // A second load racing the first (a remounted panel) must not undo an
+      // edit made after the first one landed.
+      if (get().entries[p.id]) return;
+      const stored = Object.fromEntries(fields.map((f, i) => [f, values[i]]));
+      const credentials: Record<string, string> = Object.fromEntries(p.credentials.keys.map((k, i) => [k, secrets[i]]));
+      // A key kept in one place with loaded providers may have been edited through one of them while this load read
+      // storage: theirs is the newer value (setCredential keeps them in step), so it is the one this entry takes.
+      const shared = p.credentials.storedAt?.key;
+      if (shared) {
+        for (const other of loadedProviders.values()) {
+          const otherEntry = get().entries[other.id];
+          if (other.id === p.id || other.credentials.storedAt?.key !== shared || !otherEntry) continue;
+          for (const k of p.credentials.keys) if (k in otherEntry.credentials) credentials[k] = otherEntry.credentials[k];
+          break;
+        }
+      }
+      const legacy = Object.fromEntries(legacyKeys.map((k, i) => [k, legacyValues[i]]));
+      const settings = p.settings.migrate ? p.settings.migrate(stored, { legacy, credentials }) : stored;
+      // The first load to land reads the intent; a pick made meanwhile is newer and stays.
+      if (get().intent === undefined) set({ intent: source || target ? { source, target } : null });
+      loadedProviders.set(p.id, p);
+      put(p, { settings, credentials, pair: derive(p, settings) });
+    },
+
+    updateSettings(p, patch) {
+      const entry = loaded(p);
+      const settings = { ...(entry.settings as Record<string, unknown>), ...patch };
+      // New settings can change the languages on offer: the pair shown follows them, and the intent is not written (spec §5).
+      const pair = derive(p, settings);
+      put(p, { settings, credentials: entry.credentials, pair });
+      for (const [field, value] of Object.entries(patch)) write(storageKey(p, field), value);
+      // The answer holds while the check would read the same inputs (ruling 9): no field it reads was edited, and, for a check that reads it, the run's pair did not move.
+      const touched = p.checkReads === undefined || Object.keys(patch).some((field) => p.checkReads!.includes(field));
+      const moved = readsDirection(p) && (pair.source !== entry.pair.source || pair.target !== entry.pair.target);
+      if (touched || moved) forgetReadiness(p);
+    },
+
+    setCredential(p, key, value) {
+      const entry = loaded(p);
+      if (!p.credentials.keys.includes(key)) throw new Error(`Provider "${p.id}" has no credential "${key}"`);
+      put(p, { ...entry, credentials: { ...entry.credentials, [key]: value } });
+      write(credentialKey(p, key), value);
+      forgetReadiness(p);
+      // Providers that keep this key in the same place read the new value too.
+      const shared = p.credentials.storedAt?.key;
+      if (shared) {
+        for (const other of loadedProviders.values()) {
+          const otherEntry = get().entries[other.id];
+          if (other.id === p.id || other.credentials.storedAt?.key !== shared || !otherEntry) continue;
+          put(other, { ...otherEntry, credentials: { ...otherEntry.credentials, [key]: value } });
+          forgetReadiness(other);
+        }
+      }
+    },
+
+    setPair(p, pair) {
+      const entry = loaded(p);
+      // A pick is kept as picked, within this provider's widest offer — both sides as shown — and every provider derives from it.
+      const kept = normalizePair(p, entry.settings, pair);
+      const before = get().intent;
+      set({ intent: kept });
+      // Put `p`'s own entry first: one never `load`ed (seeded by a test) stays in step, and `rederive` walks only loaded entries.
+      put(p, { settings: entry.settings, credentials: entry.credentials, pair: derive(p, entry.settings) });
+      persistPair(before, kept);
+      rederive();
+      if (readsDirection(p)) forgetReadiness(p);
+      // A provider that is checked for the pair as picked (another one transcribes) answered about the other pair,
+      // whether or not its own entry's pair moved.
+      if (before?.source !== kept.source || before?.target !== kept.target) {
+        for (const id of Object.keys(get().stages)) {
+          const other = loadedProviders.get(id);
+          if (other && other.id !== p.id && heardElsewhere(id) && readsDirection(other)) forgetReadiness(other);
+        }
+      }
+    },
+
+    async flush(p, fields) {
+      const pairKey = (field: string) => (field === SOURCE ? PAIR_KEYS.source : field === TARGET ? PAIR_KEYS.target : undefined);
+      const covers = (key: string) => !p
+        || (fields
+          ? fields.some((field) => key === storageKey(p, field) || key === credentialKey(p, field) || key === pairKey(field))
+          : key.startsWith(`settings.${p.settings.key}.`) || key === PAIR_KEYS.source || key === PAIR_KEYS.target
+            // Its credentials too, where they are kept elsewhere (the one OpenAI key).
+            || p.credentials.keys.some((k) => key === credentialKey(p, k)));
+      for (const [key, value] of [...unsaved]) {
+        if (covers(key)) write(key, value);
+      }
+      await Promise.all([...writing]);
+      return ![...unsaved.keys()].some(covers);
+    },
+
+    checkedPair(id) {
+      return heardElsewhere(id) ?? get().entries[id]?.pair;
+    },
+
+    async refreshReadiness(p, auth, from, signal) {
+      const served = get().stages[p.id];
+      const heard = heardElsewhere(p.id);
+      const inputs: ReadinessInputs = from ?? { ...loaded(p), ...(heard ? { pair: heard } : {}), legs: get().legs, ...(served ? { stages: served } : {}) };
+      // A run's check (`from`) asks about its own shape: it starts no new
+      // generation, so a panel check or an edit meanwhile keeps its answer
+      // out of the store, but never replaces the answer the run gets back.
+      const seq = from ? (checkSeq.get(p.id) ?? 0) : supersede(p);
+      const newest = () => (checkSeq.get(p.id) ?? 0) === seq;
+      /** Records an answer: its readiness, and the models it found — none when the provider said no; unchanged when the check could not find out (choice 3). */
+      const answered = (readiness: Readiness, foundOut = true): Readiness => {
+        if (foundOut && (readiness.state === 'ready' || readiness.state === 'not-ready')) {
+          // One write: a subscriber never sees the models land while readiness is still unknown (the readiness driver would ask again).
+          set((st) => ({
+            models: { ...st.models, [p.id]: readiness.state === 'ready' ? readiness.models : NO_MODELS },
+            readiness: { ...st.readiness, [p.id]: readiness },
+          }));
+          return readiness;
+        }
+        return setReadiness(p, readiness);
+      };
+      const credentials = readCredentials(p, inputs.settings, inputs.credentials, auth);
+      // The provider's own code (a managed provider's `sign_in_required`), or the runner's own for the same gap.
+      if (isMissing(credentials)) {
+        const code = credentials.code ?? 'credentials_missing';
+        // A missing key or sign-in names its provider: the notice made of it opens that provider's account row.
+        const params = namingProvider(code, credentials.params, p.id);
+        return answered({
+          state: 'not-ready', reason: credentials.missing, code,
+          ...(params ? { params } : {}),
+        });
+      }
+      // The fields these settings show, for the cache key below.
+      const values = Object.fromEntries(p.credentials.fields(inputs.settings).map((f) => [f.key, inputs.credentials[f.key] ?? '']));
+      // A network check gives the same ready answer to the same inputs, so a
+      // ready answer is kept; a refusal is asked again, and a local engine's
+      // readiness changes as models download. Only a managed provider's
+      // answer turns on the sign-in and the account; an own-key one checks its key.
+      const account = p.kind === 'managed' ? [auth.signedIn, auth.userId ?? null] : [];
+      // Only the fields the check reads key its answer (ruling 9), so a run started after an edit elsewhere is served from it.
+      const read = p.checkReads === undefined
+        ? inputs.settings
+        : Object.fromEntries(p.checkReads.map((field) => [field, (inputs.settings as Record<string, unknown>)[field]]));
+      // The pair and legs key it only for a check that reads them: another pair or audio mode is served from the same answer otherwise.
+      const direction = readsDirection(p) ? [inputs.pair, inputs.legs] : [];
+      // The stages it serves key it whenever they are a part: the answer for every stage is not the answer for some.
+      const stages = inputs.stages ? [inputs.stages] : [];
+      const key = JSON.stringify([read, values, ...account, ...direction, ...stages]);
+      const kept = p.kind === 'local' ? undefined : lastAnswer.get(p.id);
+      if (kept && kept.inputs === key) return answered(kept.readiness);
+
+      setReadiness(p, { state: 'checking' });
+      // Cancelled (a Stop while checking): it found nothing out, whichever
+      // way it settled — no report, nothing kept, and unknown again.
+      const cancelled = (): Readiness => (newest() ? setReadiness(p, UNKNOWN) : UNKNOWN);
+      let answer: Readiness;
+      let threw = false;
+      try {
+        // This device's models go to a local provider's check alone: another kind's context is as it was.
+        const result = await p.check(credentials, inputs.settings, {
+          pair: inputs.pair, legs: inputs.legs, ...(inputs.stages ? { stages: inputs.stages } : {}), ...(p.kind === 'local' ? { localModels, nativeModels } : {}), signal,
+        });
+        if (signal?.aborted) return cancelled();
+        answer = result.ok
+          // No models found: the one shared empty list, so a component's `models` keeps its identity across answers.
+          ? { state: 'ready', models: result.models?.length ? result.models : NO_MODELS }
+          : { state: 'not-ready', reason: result.reason, ...(result.code ? { code: result.code } : {}), ...(result.params ? { params: result.params } : {}) };
+        if (p.kind !== 'local' && result.ok) lastAnswer.set(p.id, { inputs: key, readiness: answer });
+      } catch (error) {
+        if (signal?.aborted) return cancelled();
+        threw = true;
+        // A check that threw did not find out; show it, never keep it.
+        reportError('ProviderStore', `The readiness check for ${p.id} failed: ${describeCause(error)}`, {
+          cause: error,
+          dedupeKey: `readiness:${p.id}`,
+        });
+        answer = { state: 'not-ready', reason: describeCause(error) };
+      }
+      if (!newest()) return from ? answer : get().readiness[p.id] ?? UNKNOWN;
+      return answered(answer, !threw);
+    },
+
+    forgetReadiness,
+  };
+});

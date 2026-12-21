@@ -1,0 +1,61 @@
+@use '../Settings/shared/variables' as vars;
+.tooltip-trigger {
+  cursor: help;
+  color: vars.$text-muted;
+  transition: color 0.2s ease;
+  display: inline-flex;
+  align-items: center;
+  
+  &:hover {
+    color: vars.$text-tertiary;
+  }
+
+  // The triggers Tooltip gives a tab stop (an icon, a chip); a control keeps its own ring.
+  &:not(a, button, input, select, textarea, label):focus-visible {
+    @include vars.focus-ring;
+  }
+}
+
+.tooltip-content {
+  background: vars.$bg-popover;
+  border: 1px solid vars.$border-default;
+  border-radius: 6px;
+  padding: 10px 12px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: vars.$text-primary;
+  box-shadow: 0 4px 12px vars.$shadow;
+  white-space: normal;
+  min-width: 200px;
+  opacity: 0;
+  animation: tooltipFadeIn 0.2s ease forwards;
+
+  .tooltip-body {
+    position: relative;
+    z-index: 1;
+    
+    p {
+      margin: 0 0 8px 0;
+      
+      &:last-child {
+        margin-bottom: 0;
+      }
+    }
+    
+    code {
+      background: color-mix(in srgb, vars.$overlay-fg 10%, transparent);
+      padding: 2px 4px;
+      border-radius: 3px;
+      font-size: 12px;
+    }
+  }
+}
+
+@keyframes tooltipFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}

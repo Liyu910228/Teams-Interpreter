@@ -1,0 +1,51 @@
+@use '../../../styles/tokens' as tk;
+@use '../shared/variables' as vars;
+
+.voice-library-section {
+  display: flex;
+  flex-direction: column;
+  // No `gap`: the voice dropdown `.setting-item` already carries a
+  // margin-bottom (Settings.scss, 12px) that spaces it from the manage details;
+  // adding a gap here stacked on that margin and over-spaced them.
+}
+
+// Rendered by a SIBLING component (ModelManagementSection.tsx), which relies
+// on this stylesheet being bundled transitively through its import of
+// VoiceLibrarySection — the same reason `.voice-capture-error` below stays
+// even though this component itself no longer renders it either.
+.voice-library-info {
+  // Sits as a sibling after `.voice-library-section` in the (unstyled) card
+  // body; without this it hugs the manage details directly above it.
+  margin-top: 12px;
+  padding: 10px;
+  background: color-mix(in srgb, tk.$color-primary 8%, transparent);
+  border: 1px solid color-mix(in srgb, tk.$color-primary 25%, transparent);
+  border-radius: 4px;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+// Clip-validation alert (e.g. "Recording is too long — keep it under 20 seconds").
+// This component no longer renders one itself (that moved to VoiceCreateModal
+// in Task 5), but NativeVoiceSection, SonioxVoiceSection and
+// SonioxCloneReviewStep all render `.voice-capture-error` directly and rely
+// on this stylesheet being bundled transitively through their import of this
+// component. Keep it on the section's small-text scale, in the shared error
+// red.
+.voice-capture-error {
+  margin-top: 8px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: tk.$color-error;
+}
+
+.voice-selected-description {
+  // The character description of whatever is selected. Rendered beside the
+  // picker rather than inside it: the picker's own trigger is a single line
+  // of text, with no room for the sentence that actually distinguishes 200
+  // voices from one another.
+  margin-top: 6px;
+  font-size: 11px;
+  line-height: 1.4;
+  color: vars.$text-tertiary;
+}

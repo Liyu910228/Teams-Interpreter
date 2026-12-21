@@ -1,0 +1,59 @@
+@use '../components/Settings/shared/variables' as vars;
+/* Custom scrollbar styles */
+
+/* For Webkit browsers (Chrome, Safari, newer versions of Opera) */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: color-mix(in srgb, vars.$overlay-bg 20%, transparent);
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, vars.$overlay-fg 20%, transparent);
+  border-radius: 4px;
+  transition: background 0.2s ease;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, vars.$overlay-fg 30%, transparent);
+}
+
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+/* For Firefox */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, vars.$overlay-fg 20%, transparent) color-mix(in srgb, vars.$overlay-bg 20%, transparent);
+}
+
+/* Ensure only one scrollbar appears in nested scrollable elements */
+.settings-panel-container, 
+.logs-panel {
+  /* Remove scrollbar styling from container */
+  &::-webkit-scrollbar {
+    display: none;
+  }
+  
+  scrollbar-width: none;
+}
+
+/* Style scrollbars for content areas */
+.settings-panel,
+.logs-content,
+.conversation-container {
+  &::-webkit-scrollbar-thumb {
+    background: color-mix(in srgb, vars.$overlay-fg 10%, transparent);
+  }
+  
+  &:hover {
+    &::-webkit-scrollbar-thumb {
+      background: color-mix(in srgb, vars.$overlay-fg 20%, transparent);
+    }
+  }
+}

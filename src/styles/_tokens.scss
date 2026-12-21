@@ -1,0 +1,82 @@
+// App-wide colour tokens: the Sass spelling of the `--sk-*` custom properties.
+//
+// Every value here is an alias of a property `src/styles/theme.scss` defines
+// once per scheme (spec 2026-10-22 §2). Components keep writing `tk.$…` and
+// `vars.$…`; the custom property underneath is what switches between dark and
+// light, and what a user-coloured surface re-scopes under `[data-tone]`.
+//
+// Two things follow from a value being `var(...)` rather than a colour:
+// - Sass cannot compute on it. A tint is
+//   `color-mix(in srgb, $color-primary 10%, transparent)`, never Sass's own
+//   rgba() with an alpha; the theme test refuses the latter anywhere under src/.
+// - Changing a colour means changing theme.scss, in both maps. The meanings
+//   stay separated the way this file always promised: the brand accent, who
+//   is speaking, "it worked" and the amber family are distinct tokens, so each
+//   can move on its own. (`speaker` points at the brand in theme.scss: change
+//   that one entry to give the conversation its own colours.)
+
+// ── Brand and primary action ──
+// Buttons, focus rings, active segments, progress, links.
+$color-primary:            var(--sk-primary);
+$color-primary-fill:       var(--sk-primary-fill);        // the accent when it sits behind a label
+$color-primary-fill-hover: var(--sk-primary-fill-hover);
+$color-on-primary:         var(--sk-on-accent);           // that label
+$color-primary-hover:      var(--sk-primary-hover);
+
+// ── Who is speaking ──
+// A pair, and it only works as a pair: these two must stay clearly
+// distinguishable from each other.
+$color-speaker:      var(--sk-speaker);       // read: badges, translated text
+$color-speaker-fill: var(--sk-speaker-fill);  // filled: the avatar disc, which carries a glyph
+$color-participant:  var(--sk-participant);   // the other side
+
+// A labelled leg's people: the leg's colour family, one shade per person in
+// turn (`personShade` in src/lib/view/people.ts picks the index, 0 → -1).
+$color-speaker-person-1: $color-speaker-fill;
+$color-speaker-person-2: $color-speaker;
+$color-speaker-person-3: var(--sk-speaker-person-3);
+$color-participant-person-1: $color-participant;
+$color-participant-person-2: var(--sk-participant-person-2);
+$color-participant-person-3: var(--sk-participant-person-3);
+
+// ── The amber region ──
+// The person on the other end and a session in trouble share a hue today;
+// they are separate tokens so either can move without dragging the other.
+$color-degraded:    var(--sk-degraded);     // reconnecting, split degraded — the session is unwell
+$color-usage:       var(--sk-usage);        // spending, quota, an unverified account
+$color-usage-hover: var(--sk-usage-hover);  // the hover those controls already used
+$color-usage-deep:  var(--sk-usage-deep);   // the far stop of the high-usage gradient
+
+// ── Status ──
+// "It worked": a validated key, a connected session, a finished download,
+// credit in. Green is the right colour for this and is not the brand's to take.
+$color-success:     var(--sk-success);
+$color-error:       var(--sk-error);
+$color-error-deep:  var(--sk-error-deep);   // the close button's and Stop's hover
+$color-warning:     var(--sk-warning);
+$color-recommended: var(--sk-recommended);  // the Recommended badge, an attention chip
+$color-info:        var(--sk-info);
+
+// ── The sound drawing (colour scheme C, owner, 2026-12-08) ──
+// Names in its boxes and on its lines, the reason beside a line ("not in effect yet") and the amber of a part that
+// needs fixing. Its green is the primary; its grey dashes are the disabled text colour.
+$color-flow-label:   var(--sk-flow-label);
+$color-flow-reason:  var(--sk-flow-reason);
+$color-needs-fixing: var(--sk-needs-fixing);
+
+// ── Toolbar chrome ──
+// The conversation toolbar's icon buttons at rest — one value for the whole
+// row, so the two filter buttons never stand out from their neighbours.
+$color-toolbar-icon: var(--sk-toolbar-icon);
+
+// ── Waveforms ──
+// Drawn on canvas: WaveformStrip resolves these names itself (Task 16).
+$color-waveform-speaker:     var(--sk-waveform-speaker);
+$color-waveform-participant: var(--sk-waveform-participant);
+$color-waveform-output:      var(--sk-waveform-output);
+
+// ── Desktop window edge ──
+// The desktop window has no system frame, so on Linux and Windows the page
+// draws its edge (WindowEdge): an outer line and a fainter one inside it.
+$color-window-edge:       var(--sk-window-edge);
+$color-window-edge-inner: var(--sk-window-edge-inner);

@@ -1,0 +1,291 @@
+import { memo, useCallback, useRef, type CSSProperties, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Play, User, Users, VolumeX } from 'lucide-react';
+import type { Ear } from '../MainPanel/useFaceToFace';
+import type { LegName, SegmentId } from '../../lib/conversation/types';
+import type { DisplayItem, NoticeEntry } from '../../lib/view/filter';
+import { personShade } from '../../lib/view/people';
+import { readingLanguage } from '../../lib/reading/languages';
+import type { ReadingLanguage } from '../../lib/reading/types';
+import { useReading } from '../../lib/reading/useReading';
+import { formatClock } from '../../lib/view/focus';
+import { RubyText } from './RubyText';
+import { PlainText } from './PlainText';
+import { settledChars } from '../../lib/view/stable';
+import { SystemRow, type NoticeAction } from './SystemRow';
+import { useFollowLatest } from './useFollowLatest';
+import { FollowDock } from './FollowDock';
+import '../MainPanel/MainPanel.scss';
+import '../MainPanel/ConversationRow.scss';
+import '../../styles/karaoke.scss';
+import '../../styles/tentative.scss';
+import type { Tone } from '../../lib/view/tone';
+
+export type { NoticeAction } from './SystemRow';
+
+export interface ConversationListProps {
+  items: readonly DisplayItem[];
+  /** Characters spoken so far, per segment (karaoke). */
+  lit: ReadonlyMap<SegmentId, number>;
+  /** The segment a replay is playing, if any. */
+  replaying: SegmentId | null;
+  /** Legs whose translation rows carry a replay slot. */
+  replayLegs: ReadonlySet<LegName>;
+  /** The segment kept pcm to replay. */
+  canReplay(segmentId: SegmentId): boolean;
+  onReplay(leg: LegName, segmentId: SegmentId): void;
+  /** Set while replay is gated session-wide (plan 1e-3b-1 ruling 15): every slot is disabled and shows this as its title. */
+  replayBlocked?: string | null;
+  /** Face-to-face (slice 3): the ear each voiced leg's translation plays in; a voiced leg on a centred outlet is 'centre'; a leg with no entry is never voiced. Absent or null: no ear tags. */
+  ears?: Readonly<Partial<Record<LegName, Ear | 'centre'>>> | null;
+  /** The action a notice's bubble offers, if any (plan 1e-3b-1 ruling 13). */
+  noticeAction?(notice: NoticeEntry): NoticeAction | null;
+  /** The reading languages to annotate (spec 2026-10-15 §1); absent or empty, none. */
+  readings?: ReadonlySet<ReadingLanguage>;
+  compact: boolean;
+  /** In px: the display's `--conversation-font-size`. */
+  fontSize: number;
+  /** Shown when there is nothing to draw. */
+  empty: ReactNode;
+  /**
+   * The tone of the surface's background, when this list IS the user-coloured
+   * surface (the conversation panel). Left unset by a list drawn inside a
+   * surface that already carries `data-tone` (the subtitle view). Never read
+   * from a store here: the owner knows which colours it is painted in.
+   */
+  tone?: Tone;
+}
+
+type RowItem = Extract<DisplayItem, { kind: 'row' }>;
+
+/** The row's translation language: the detected one, else the leg's target. Exact app codes, as the adapter compares them. */
+function rowLanguageOf(item: RowItem): string {
+  return item.row.language || item.languages.target;
+}
+
+/** The other side of a face-to-face pair. */
+function otherLeg(leg: LegName): LegName {
+  return leg === 'speaker' ? 'participant' : 'speaker';
+}
+
+/** A translation into the leg's own source (a code-switched line): the adapter hands it to the other leg's voice, into that ear. */
+function spokenAbroad(item: RowItem): boolean {
+  const language = rowLanguageOf(item);
+  return language !== item.languages.target && language === item.languages.source;
+}
+
+/**
+ * A translation's ear: its leg's when it is in the leg's target language; the other leg's when it is in the
+ * leg's source and that leg is voiced (the adapter routes by the translation's language); 'muted' otherwise — a
+ * third language, or a code-switched line with nobody to read it. Exact app codes, as the adapter compares them
+ * (variants such as zh-Hans and zh-Hant are peers). It states what the adapter will speak, not that audio played:
+ * a degraded TTS is not reflected. Null on a leg that is never voiced, unless the other leg reads the row:
+ * nothing on it plays, so nothing on it is "not played" either.
+ */
+function earTagOf(item: RowItem, ears: Readonly<Partial<Record<LegName, Ear | 'centre'>>>): Ear | 'centre' | 'muted' | null {
+  const own = ears[item.leg];
+  if (rowLanguageOf(item) === item.languages.target) return own ?? null;
+  const other = ears[otherLeg(item.leg)];
+  if (spokenAbroad(item) && other) return other;
+  return own ? 'muted' : null;
+}
+
+export function ConversationList({
+  items, lit, replaying, replayLegs, canReplay, onReplay, replayBlocked, noticeAction, ears, readings, compact, fontSize, empty, tone,
+}: ConversationListProps) {
+  const display = useRef<HTMLDivElement>(null);
+  // The newest line stays in view while the reader is at the bottom; reading back
+  // stops that, and the row below the list brings them back.
+  const { docked, resume } = useFollowLatest(display, items, items.length === 0);
+
+  // One stable callback identity for RowBubble's memo, whatever identity `onReplay` holds this render.
+  const onReplayRef = useRef(onReplay);
+  onReplayRef.current = onReplay;
+  const replay = useCallback((leg: LegName, segmentId: SegmentId) => onReplayRef.current(leg, segmentId), []);
+
+  // A notice's action keeps its identity while `noticeAction` does (plan 1e-3b-1 ruling 14).
+  const actions = useRef<{ from: ConversationListProps['noticeAction']; byId: Map<string, NoticeAction | null> }>({ from: undefined, byId: new Map() });
+  if (actions.current.from !== noticeAction) actions.current = { from: noticeAction, byId: new Map() };
+  const actionFor = (notice: NoticeEntry): NoticeAction | null => {
+    const { byId } = actions.current;
+    if (!byId.has(notice.id)) byId.set(notice.id, noticeAction?.(notice) ?? null);
+    return byId.get(notice.id)!;
+  };
+
+  return (
+    <>
+      <div className="conversation-display" ref={display} data-tone={tone} style={{ '--conversation-font-size': `${fontSize}px` } as CSSProperties}>
+        {items.length === 0 ? (
+          <div className="empty-state">{empty}</div>
+        ) : (
+          <div className="conversation-list">
+            {items.map((item) => {
+              if (item.kind === 'notice') {
+                return <SystemRow key={item.notice.id} notice={item.notice} action={actionFor(item.notice)} />;
+              }
+              const ear = ears && !compact && item.row.side === 'translation' && item.endsSegment
+                ? earTagOf(item, ears)
+                : null;
+              // The slot is decided here, session-wide, so a row without one never
+              // re-renders for a replay-state change (plan 1e-3b-1 ruling 14). A
+              // translation face-to-face does not play has no audio, so no slot either. One read
+              // abroad has its audio on this row, in the other leg's voice: the slot follows that leg.
+              const abroad = ear !== null && ear !== 'muted' && spokenAbroad(item);
+              const voiceLeg = abroad ? otherLeg(item.leg) : item.leg;
+              const slot = !compact && item.row.side === 'translation' && item.endsSegment && replayLegs.has(voiceLeg) && ear !== 'muted';
+              // Coloured by the listener: the voice's other side — a speaker-leg translation is heard by the other
+              // person, unless it was read abroad, into the speaker's own language, so by the speaker.
+              const listener = otherLeg(voiceLeg);
+              const id = item.row.segmentId;
+              const rowLanguage = item.row.language || (item.row.side === 'translation' ? item.languages.target : item.languages.source);
+              const rowReading = readings && readings.size > 0 ? readingLanguage(rowLanguage) : null;
+              const readingLang = readings && readings.size > 0 && rowReading && readings.has(rowReading) ? rowReading : null;
+              return (
+                <RowBubble
+                  key={item.row.key}
+                  item={item}
+                  upTo={lit.get(id)}
+                  replaySlot={slot}
+                  canReplay={slot && canReplay(id)}
+                  replayingThis={slot && replaying === id}
+                  replayingOther={slot && replaying !== null && replaying !== id}
+                  blocked={slot ? replayBlocked ?? null : null}
+                  onReplay={replay}
+                  ear={ear}
+                  listener={listener}
+                  compact={compact}
+                  readingLang={readingLang}
+                  holdTail={!item.row.final && item.endsSegment}
+                />
+              );
+            })}
+          </div>
+        )}
+      </div>
+      {/* Docked below the list, not floating over it (spec 2026-10-05 goal 4): it takes its
+          own height from the bottom, so the line being read does not move. */}
+      {docked && <FollowDock onClick={resume} />}
+    </>
+  );
+}
+
+interface RowBubbleProps {
+  item: RowItem;
+  /** Characters [0, upTo) of the row's segment are spoken; undefined when karaoke is not on it. */
+  upTo: number | undefined;
+  replaySlot: boolean;
+  canReplay: boolean;
+  replayingThis: boolean;
+  replayingOther: boolean;
+  blocked: string | null;
+  onReplay(leg: LegName, segmentId: SegmentId): void;
+  ear: Ear | 'centre' | 'muted' | null;
+  /** Who hears the ear tag's translation: the colour of the tag. */
+  listener: LegName;
+  compact: boolean;
+  /** The row's reading language when it gets readings, else null. */
+  readingLang: ReadingLanguage | null;
+  /** The row is still growing: the last reading may change (R11). */
+  holdTail: boolean;
+}
+
+const RowBubble = memo(function RowBubble({ item, upTo, replaySlot, canReplay, replayingThis, replayingOther, blocked, onReplay, ear, listener, compact, readingLang, holdTail }: RowBubbleProps) {
+  const { t } = useTranslation();
+  const { row, leg, languages } = item;
+  const isTranslation = row.side === 'translation';
+  // A detected language wins; otherwise the leg's pair, frozen at start (spec: "The language pair belongs to the leg").
+  const lang = row.language || (isTranslation ? languages.target : languages.source);
+  const scopeName = item.person !== undefined
+    ? t('mainPanel.displayMode.person', { defaultValue: 'Speaker {{n}}', n: item.person })
+    : t(
+      leg === 'speaker' ? 'mainPanel.displayMode.speaker' : 'mainPanel.displayMode.participant',
+      leg === 'speaker' ? 'Me' : 'Other',
+    );
+  // Rows tile the segment's text untrimmed; a bubble shows it trimmed, and karaoke counts from the trimmed start.
+  const text = row.text.trim();
+  const lead = row.text.length - row.text.trimStart().length;
+  const played = upTo === undefined ? 0 : Math.min(text.length, Math.max(0, upTo - row.start - lead));
+  // Settled characters of the trimmed text; a row with no stableEnd is settled whole.
+  const stable = settledChars(row, lead, text.length);
+  const pieces = useReading(text, readingLang, holdTail);
+  const segmentId = row.segmentId;
+  // The tint marks only the row that holds the karaoke boundary — not every
+  // row of a segment lit is on, or a row karaoke has already passed.
+  const isPlayingRow = upTo !== undefined && ((upTo >= row.start && upTo < row.end) || (item.endsSegment && upTo >= row.end));
+
+  const notPlayed = t(
+    'faceToFace.notPlayed',
+    'Not played: this translation is in {{language}}, not {{target}}, so it is read to no one.',
+    { language: lang.toUpperCase(), target: languages.target.toUpperCase() },
+  );
+
+  return (
+    <div className={`conversation-row source-${leg} ${item.header ? 'with-header' : 'grouped'} ${compact ? 'compact' : 'expanded'}`}>
+      {!compact && item.header && (
+        <div className="row-header">
+          <div className={`row-avatar avatar-${leg}${item.person !== undefined ? ` person-shade-${personShade(item.person)}` : ''}`}>
+            {/* The digit repeats the name beside it ("Speaker 2"): read once, there. */}
+            {item.person !== undefined
+              ? <span className="row-avatar__number" aria-hidden="true">{item.person}</span>
+              : leg === 'speaker' ? <User size={12} /> : <Users size={12} />}
+          </div>
+          <div className="row-name">
+            <span className="row-name-text">{scopeName}</span>
+            <span className="row-time">{formatClock(item.t)}</span>
+          </div>
+        </div>
+      )}
+      <div className={`row-body ${isPlayingRow ? 'playing' : ''}`}>
+        {compact && item.header && (
+          <span className={`row-role-dot source-${leg}`} role="img" aria-label={scopeName} />
+        )}
+        {!compact && (
+          <span className={`lang-badge ${isTranslation ? 'tr' : 'src'} source-${leg}`}>{lang.toUpperCase()}</span>
+        )}
+        <span className={`row-text ${isTranslation ? 'tr' : 'src'}`} dir="auto">
+          {/* One inline flow, so a surface can lay the row out as a box and pin its tail (the subtitle list, #652). */}
+          <span className="row-text__flow">
+            {pieces ? (
+              <RubyText pieces={pieces} played={played} stable={stable} />
+            ) : (
+              <PlainText text={text} played={played} stable={stable} />
+            )}
+          </span>
+        </span>
+        {ear === 'muted' && (
+          <span
+            className="ear-tag ear-tag--muted"
+            role="img"
+            aria-label={notPlayed}
+            title={notPlayed}
+          >
+            <VolumeX size={10} aria-hidden="true" />
+          </span>
+        )}
+        {(ear === 'left' || ear === 'right') && (
+          <span
+            className={`ear-tag ear-tag--${ear} listener-${listener}`}
+            title={ear === 'left' ? t('faceToFace.playedLeft', 'Played in the left ear') : t('faceToFace.playedRight', 'Played in the right ear')}
+          >
+            {ear === 'left' ? t('faceToFace.earLeft', 'L') : t('faceToFace.earRight', 'R')}
+          </span>
+        )}
+        {replaySlot && (
+          // The slot's presence depends on the session-wide setting only, never on
+          // whether this segment kept pcm, so no row reflows when its audio lands
+          // (RowBubble's own rule). One replay plays at a time.
+          <button
+            type="button"
+            className={`row-play-btn ${replayingThis ? 'playing' : ''}`}
+            onClick={canReplay && blocked === null ? () => onReplay(leg, segmentId) : undefined}
+            disabled={!canReplay || replayingOther || blocked !== null}
+            aria-label={blocked ?? t('mainPanel.playItemAudio', "Play this item's audio")}
+            title={blocked ?? t('mainPanel.playItemAudio', "Play this item's audio")}
+          >
+            <Play size={10} />
+          </button>
+        )}
+      </div>
+    </div>
+  );
+});

@@ -1,0 +1,320 @@
+@use '../../styles/tokens' as tk;
+@use '../Settings/shared/variables' as vars;
+
+.logs-panel {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  width: 100%;
+  box-sizing: border-box;
+  overflow-x: hidden;
+  font-size: 13px;
+  
+  .logs-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+
+    .auto-scroll-button {
+      display: flex;
+      align-items: center;
+      background: none;
+      border: none;
+      color: vars.$text-tertiary;
+      cursor: pointer;
+      padding: 5px 10px;
+      border-radius: 4px;
+      transition: all 0.2s;
+
+      span {
+        margin-left: 5px;
+        font-size: 13px;
+      }
+
+      &:hover {
+        background-color: color-mix(in srgb, vars.$overlay-fg 10%, transparent);
+        color: vars.$text-primary;
+      }
+
+      &.active {
+        background-color: color-mix(in srgb, tk.$color-primary 10%, transparent);
+        color: tk.$color-primary;
+
+        &:hover {
+          background-color: color-mix(in srgb, tk.$color-primary 20%, transparent);
+        }
+      }
+    }
+
+    .copy-logs-button {
+      display: flex;
+      align-items: center;
+      background: none;
+      border: none;
+      color: vars.$text-tertiary;
+      cursor: pointer;
+      padding: 5px 10px;
+      border-radius: 4px;
+      transition: all 0.2s;
+
+      span {
+        margin-left: 5px;
+        font-size: 13px;
+      }
+
+      &:hover {
+        background-color: color-mix(in srgb, vars.$overlay-fg 10%, transparent);
+        color: vars.$text-primary;
+      }
+    }
+
+    .clear-logs-button {
+      display: flex;
+      align-items: center;
+      background: none;
+      border: none;
+      color: vars.$text-tertiary;
+      cursor: pointer;
+      padding: 5px 10px;
+      border-radius: 4px;
+      transition: all 0.2s;
+
+      span {
+        margin-left: 5px;
+        font-size: 13px;
+      }
+
+      &:hover {
+        background-color: color-mix(in srgb, tk.$color-error 10%, transparent);
+        color: tk.$color-error;
+      }
+    }
+  }
+
+
+  .logs-content {
+    flex: 1;
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding: 12px;
+    font-family: monospace;
+    font-size: 12px;
+    scrollbar-gutter: stable;
+    box-sizing: border-box;
+    width: 100%;
+    // display: flex;
+    
+    .log-entry {
+      margin-bottom: 4px;
+      display: flex;
+      
+      .log-timestamp {
+        color: vars.$text-muted;
+        margin-right: 10px;
+        flex-shrink: 0;
+        font-size: 11px;
+      }
+      
+      .log-message {
+        color: vars.$text-secondary;
+        word-break: break-word;
+        font-size: 12px;
+      }
+      
+      &.info {
+        .log-message {
+          color: vars.$text-secondary;
+        }
+      }
+      
+      &.success {
+        .log-message {
+          color: tk.$color-success;
+        }
+      }
+      
+      &.warning {
+        .log-message {
+          color: tk.$color-warning;
+        }
+      }
+      
+      &.error {
+        .log-message {
+          color: tk.$color-error;
+        }
+      }
+      
+      &.token {
+        .log-message {
+          color: tk.$color-info;
+          font-family: monospace;
+        }
+      }
+    }
+    
+    .logs-placeholder {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      height: 100%;
+      width: 100%;
+      color: vars.$text-muted;
+      font-size: 16px;
+      
+      .placeholder-content {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        text-align: center;
+        
+        .icon-container {
+          display: flex;
+          justify-content: center;
+          align-items: center;
+          width: 48px;
+          height: 48px;
+          background-color: vars.$border-subtle;
+          border-radius: 8px;
+          margin-bottom: 16px;
+          
+          svg {
+            color: vars.$text-muted;
+          }
+        }
+      }
+    }
+    
+    // Styles for OpenAI Realtime API events
+    .event-entry {
+      display: flex;
+      flex-direction: column;
+      margin-bottom: 6px;
+      background-color: vars.$bg-page;
+      border-radius: 4px;
+      overflow: hidden;
+      
+      .event-header {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 5px 10px;
+        cursor: pointer;
+        transition: background-color 0.2s;
+        
+        &:hover {
+          background-color: vars.$bg-bar;
+        }
+        
+        .log-timestamp {
+          color: vars.$text-muted;
+          margin-right: 5px;
+          flex-shrink: 0;
+          font-size: 11px;
+        }
+        
+        .client-icon, .server-icon {
+          flex-shrink: 0;
+          width: 14px;
+          height: 14px;
+        }
+        
+        .client-icon {
+          color: tk.$color-info; // Blue for client events
+        }
+        
+        .server-icon {
+          color: tk.$color-success; // Green for server events
+        }
+        
+        .event-info {
+          display: flex;
+          align-items: center;
+          gap: 5px;
+          font-size: 11px;
+          
+          .source-label {
+            color: vars.$text-tertiary;
+          }
+          
+          .event-type {
+            color: vars.$text-secondary;
+          }
+          
+          .event-count {
+            color: tk.$color-warning;
+            font-weight: 500;
+            background-color: color-mix(in srgb, tk.$color-warning 10%, transparent);
+            border-radius: 10px;
+            padding: 1px 6px;
+            font-size: 10px;
+            margin-left: 2px;
+          }
+        }
+      }
+      
+      .event-details {
+        background-color: vars.$bg-surface;
+        padding: 8px;
+        border-radius: 0 0 4px 4px;
+        overflow-x: auto;
+        
+        pre {
+          margin: 0;
+          font-size: 11px;
+          color: vars.$text-secondary;
+          white-space: pre-wrap;
+          word-break: break-word;
+        }
+        
+        .grouped-events {
+          display: flex;
+          flex-direction: column;
+          gap: 12px;
+          
+          .grouped-event {
+            border-left: 2px solid vars.$border-default;
+            padding-left: 8px;
+            
+            .grouped-event-header {
+              padding: 4px 0;
+              margin-bottom: 4px;
+              
+              .grouped-event-index {
+                font-size: 10px;
+                color: vars.$text-muted;
+                font-style: italic;
+              }
+            }
+            
+            pre {
+              margin-left: 4px;
+            }
+          }
+        }
+      }
+    }
+    
+    // Session separator styles
+    .session-separator {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin: 15px 0;
+      
+      .separator-line {
+        flex: 1;
+        height: 1px;
+        background-color: vars.$border-subtle;
+      }
+      
+      .separator-text {
+        padding: 0 10px;
+        color: vars.$text-dim;
+        font-size: 10px;
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+      }
+    }
+  }
+}

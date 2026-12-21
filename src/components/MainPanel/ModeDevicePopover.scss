@@ -1,0 +1,241 @@
+@use '../../styles/tokens' as tk;
+@use '../Settings/shared/variables' as vars;
+
+// Mode device popover — collapsible summary rows that expand to inline
+// DeviceList-style options, matching the settings panel's existing DeviceList
+// pattern. Each row has a dedicated mute toggle button.
+.mode-device-popover {
+  background: vars.$bg-popover;
+  border: 1px solid vars.$border-default;
+  border-radius: 8px;
+  // 320px inside its 1px border. Border-box, so the max-width floating-ui's
+  // size() sets on a narrow panel bounds the whole popover.
+  box-sizing: border-box;
+  width: 322px;
+  font-size: 12px;
+  box-shadow: 0 4px 16px vars.$shadow-strong;
+  color: vars.$text-secondary;
+  z-index: 1000;
+  overflow: hidden;
+  // max-height is set inline by floating-ui's size() middleware.
+  // Use flex column so the middle .__scroll section can take all
+  // remaining height between fixed header and footer.
+  display: flex;
+  flex-direction: column;
+
+  &__header {
+    padding: 8px 14px 6px;
+    color: vars.$text-muted;
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+    flex-shrink: 0;
+  }
+
+  // Scrollable middle section — holds all the channel summary rows and
+  // their expanded device lists. Header and footer stay fixed.
+  &__scroll {
+    flex: 1 1 auto;
+    overflow-y: auto;
+    overflow-x: hidden;
+    min-height: 0;
+
+    &::-webkit-scrollbar { width: 6px; }
+    &::-webkit-scrollbar-track { background: transparent; }
+    &::-webkit-scrollbar-thumb {
+      background: vars.$bg-elevated;
+      border-radius: 3px;
+      &:hover { background: vars.$bg-elevated-hover; }
+    }
+  }
+
+  // Collapsible channel row wrapper — now a <div> containing two <button>s
+  // (HTML spec forbids button-in-button).
+  &__row {
+    width: 100%;
+    border-top: 1px solid vars.$border-subtle;
+    display: flex;
+    align-items: stretch;
+
+    // Recessed below the popover: bg-page would be the popover's own white in light.
+    &--expanded {
+      background: vars.$bg-base;
+
+      .mode-device-popover__row-main:hover {
+        background: vars.$bg-base;
+      }
+    }
+  }
+
+  // The expand/collapse region — takes remaining horizontal space.
+  &__row-main {
+    flex: 1;
+    min-width: 0;
+    padding: 8px 6px 8px 14px;
+    background: transparent;
+    border: 0;
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    transition: background 0.15s ease;
+
+    &:hover { background: vars.$bg-hover; }
+  }
+
+  &__row-icon { color: vars.$text-tertiary; flex-shrink: 0; }
+
+  &__row-label {
+    color: vars.$text-tertiary;
+    flex-shrink: 0;
+  }
+
+  // Right-aligned summary text — fills the available space between label
+  // and chevron with the current device name (or "Muted" / "Not selected").
+  &__summary {
+    flex: 1;
+    text-align: right;
+    color: vars.$text-secondary;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    min-width: 0;
+
+    &--off { color: vars.$text-muted; font-style: italic; }
+    &--missing { color: tk.$color-recommended; font-style: italic; }
+  }
+
+  // Per-row mute toggle button — sits to the right of the expand region.
+  &__mute-btn {
+    flex-shrink: 0;
+    width: 32px;
+    padding: 0;
+    background: transparent;
+    border: 0;
+    border-left: 1px solid vars.$border-subtle;
+    color: vars.$text-tertiary;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: background 0.15s ease, color 0.15s ease;
+
+    &:hover:not(:disabled) {
+      background: vars.$bg-hover;
+      color: vars.$text-secondary;
+    }
+
+    // Blocked or locked: it reads as off and does not invite a click.
+    &:disabled {
+      cursor: default;
+    }
+
+    // Off state: icon is dimmed to signal the channel is silent.
+    &--off {
+      color: vars.$text-dim;
+      opacity: 0.6;
+
+      &:hover:not(:disabled) {
+        background: vars.$bg-hover;
+        color: vars.$text-muted;
+        opacity: 1;
+      }
+    }
+  }
+
+  // Participant row has no expand action — remove pointer cursor and hover background.
+  &__row--participant &__row-main {
+    cursor: default;
+    &:hover { background: transparent; }
+  }
+
+  // An outlet row's value is what the user needs: the label shrinks and ellipsizes first, the summary keeps up to 60%.
+  &__row--outlet &__row-label {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  &__row--outlet &__summary {
+    flex: 0 1 auto;
+    max-width: 60%;
+  }
+
+  // Expanded inline DeviceList — mirrors the settings .device-list pattern
+  &__device-list {
+    background: vars.$bg-base;
+    padding: 4px 0 6px;
+    border-top: 1px solid vars.$border-subtle;
+  }
+
+  &__device-row {
+    width: 100%;
+    padding: 6px 14px 6px 36px;
+    background: transparent;
+    border: 0;
+    color: vars.$text-secondary;
+    text-align: left;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 12px;
+    transition: background 0.15s ease;
+
+    &:hover { background: color-mix(in srgb, vars.$overlay-fg 5%, transparent); }
+
+    &--selected {
+      background: color-mix(in srgb, tk.$color-primary 12%, transparent);
+      color: vars.$text-primary;
+      &:hover { background: color-mix(in srgb, tk.$color-primary 18%, transparent); }
+    }
+  }
+
+  &__indicator {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: tk.$color-primary;
+    flex-shrink: 0;
+  }
+
+  // Both: who the other person is, a section between the device rows with
+  // their divider and their left edge.
+  &__other-side {
+    border-top: 1px solid vars.$border-subtle;
+    padding: 8px 14px 10px;
+  }
+
+  &__preview-btn { color: vars.$text-secondary; }
+
+  &__divider {
+    border-top: 1px solid vars.$border-subtle;
+    flex-shrink: 0;
+  }
+
+  &__footer {
+    padding: 8px 14px;
+    background: vars.$bg-surface;
+    color: vars.$text-muted;
+    font-size: 11px;
+    flex-shrink: 0;
+
+    // Real <button> styled to look like a link so it's keyboard-focusable
+    // and screen-reader friendly. Previously used <a> without href, which
+    // breaks Tab focus + Enter activation.
+    &-link {
+      background: transparent;
+      border: 0;
+      padding: 0;
+      font: inherit;
+      color: tk.$color-primary;
+      cursor: pointer;
+      &:hover { text-decoration: underline; }
+      &:focus-visible { outline: 2px solid tk.$color-primary; outline-offset: 2px; }
+    }
+  }
+}
